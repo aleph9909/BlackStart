@@ -1,0 +1,70 @@
+# AGENTS.md
+
+Permanent engineering instructions for contributors and coding agents working on BlackStart.
+
+## Repository truth
+
+- Executable source and tests outrank stale prose.
+- `CONTEXT.md` is the canonical description of what exists **now**.
+- `ROADMAP.md` is for future milestones; planned functionality must never be described as implemented.
+- Update `CONTEXT.md` whenever implementation materially changes system truth.
+- Update `docs/ARCHITECTURE.md` when boundaries or authoritative runtime paths change.
+- Add or update an ADR in `docs/DECISIONS/` for meaningful architectural decisions.
+- Update `ROADMAP.md` when phase or milestone status changes.
+
+## Current Phase 0 invariants
+
+- Python 3.12+ is the implementation language.
+- Physical quantities use documented SI-derived units.
+- Physics is deterministic for identical initial state, inputs, configuration, and timestep.
+- Physics does not read wall-clock time; time enters through the simulation clock.
+- Control logic is separate from plant physics.
+- The Phase 0 controller produces a normalized command in `[0.0, 1.0]` and additionally respects its configured hard minimum and maximum.
+- Commanded state and observed process state are distinct.
+- No protocol, telemetry pipeline, digital twin, AI authority, or frontend capability may be claimed until it exists in source and tests.
+
+## Engineering conventions
+
+Prefer small explicit modules, typed interfaces and dataclasses for important domain state, dependency injection where it materially improves testability, deterministic tests, documented invariants, and named engineering constants.
+
+Avoid giant god classes, implicit global state, hidden controller behavior inside physics, random numbers masquerading as plant simulation, silent exception swallowing, speculative frameworks, premature microservices, and empty directories whose only purpose is to resemble a future architecture diagram.
+
+## Safety rules
+
+- AI reasoning never implies command authority.
+- Deterministic policy checks must eventually sit outside any LLM.
+- Never create a path that lets an LLM or browser directly write to simulated PLC/OPC/Modbus interfaces.
+- Missing telemetry must eventually be represented as unknown/stale, never guessed.
+- Counterfactual simulations must not mutate live state.
+- Do not implement later-phase actuation or approval semantics early merely to create a demo.
+
+## Dependency policy
+
+- Keep runtime dependencies minimal.
+- Prefer the Python standard library when it is sufficient and clear.
+- Add maintained third-party libraries only for a concrete implemented requirement.
+- Do not add OPC UA, Modbus, MQTT, database, web, or LLM libraries before the phase that uses them.
+
+## Required local commands
+
+Install development tools:
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+Run the simulation:
+
+```bash
+python -m services.simulator
+```
+
+Run all required quality gates before work is considered complete:
+
+```bash
+ruff check .
+mypy packages services
+pytest
+```
+
+If implementation changes behavior, add or update tests before declaring the change complete.
