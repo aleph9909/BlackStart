@@ -1,0 +1,57 @@
+# ROADMAP.md
+
+This file tracks future milestones. It does not describe implemented functionality unless an item is explicitly marked completed.
+
+## Phase 0 — Genesis — COMPLETED
+
+Repository documentation hierarchy, Python 3.12+ tooling, typed domain foundation, deterministic fixed-step clock, minimal chilled-water thermal model, bounded proportional controller, CLI demonstration, unit tests, and lint/type-check/test CI.
+
+## Phase 1 — Physical plant — PLANNED
+
+Build a credible simplified chilled-water system with one heat load, one chilled-water loop, independently modeled pump and chiller, supply/return temperature, flow, thermal mass, explicit equations, engineering assumptions, and validation boundaries.
+
+Recommended first task: separate pump hydraulics from chiller thermal capacity so one control command no longer stands in for both pieces of equipment.
+
+## Phase 2 — Controls — PLANNED
+
+Add PID control, equipment sequencing, startup/shutdown behavior, alarms, permissives, interlocks, and manual/auto transitions.
+
+## Phase 3 — Industrial protocols — PLANNED
+
+Add an OPC UA server and realistic tag model plus one Modbus TCP device with a documented register map and read/write restrictions.
+
+## Phase 4 — Edge gateway — PLANNED
+
+Add OPC UA subscriptions, Modbus polling, quality normalization, timestamp preservation, buffering, reconnect behavior, and duplicate handling.
+
+## Phase 5 — MQTT + persistence — PLANNED
+
+Add MQTT, a deliberate topic namespace, PostgreSQL/TimescaleDB as justified, normalized telemetry, event persistence, and audit history.
+
+## Phase 6 — Observability — PLANNED
+
+Add structured metrics, service/protocol health, telemetry lag, Grafana, and control-loop observability.
+
+## Phase 7 — Fault laboratory — PLANNED
+
+Create systematic physical, sensor, communications, and operational fault injection with scenario tests.
+
+## Phase 8 — Digital twin — PLANNED
+
+Support isolated counterfactual simulations from captured plant state. Counterfactual execution must never mutate live state.
+
+## Phase 9 — AI investigator — PLANNED
+
+Give an LLM read-only diagnostic tools for telemetry, history, topology, control logic, alarms, and counterfactual simulation. No physical actuation.
+
+## Phase 10 — Constrained AI operations — PLANNED
+
+Add deterministic policy-controlled bounded actuation plus explicit human approval for higher-risk actions.
+
+## Phase 11 — Hardware — PLANNED
+
+Connect inexpensive physical sensors or edge hardware where doing so improves learning and demonstration value.
+
+## Phase 12 — Portfolio certification — PLANNED
+
+Create reproducible demonstrations covering normal operations, failures, recovery, communications partitions, agent diagnosis, safety enforcement, and bounded approved actions.
