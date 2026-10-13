@@ -1,80 +1,81 @@
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-from packages.domain import NormalizedCommand, PlantInputs, PlantState
+from packages.domain import PlantInputs, PlantState
+from packages.domain.models import require_non_negative, require_positive
+from packages.physics.chiller import Chiller, ChillerConfig
+from packages.physics.pump import CentrifugalPump, PumpConfig
 
 
 @dataclass(frozen=True)
 class PlantConfig:
-    """Engineering assumptions for the Phase 0 chilled-water model."""
+    """SI thermal parameters and independently configured equipment."""
 
-    water_specific_heat_kj_per_kg_k: float = 4.186
-    rated_flow_kg_s: float = 20.0
-    rated_cooling_power_kw: float = 500.0
+    water_specific_heat_j_per_kg_k: float = 4_186.0
     supply_thermal_mass_kg: float = 500.0
     return_thermal_mass_kg: float = 500.0
+    pump: PumpConfig = field(default_factory=PumpConfig)
+    chiller: ChillerConfig = field(default_factory=ChillerConfig)
 
     def __post_init__(self) -> None:
-        for name, value in (
-            ("water_specific_heat_kj_per_kg_k", self.water_specific_heat_kj_per_kg_k),
-            ("rated_flow_kg_s", self.rated_flow_kg_s),
-            ("rated_cooling_power_kw", self.rated_cooling_power_kw),
-            ("supply_thermal_mass_kg", self.supply_thermal_mass_kg),
-            ("return_thermal_mass_kg", self.return_thermal_mass_kg),
+        for name in (
+            "water_specific_heat_j_per_kg_k",
+            "supply_thermal_mass_kg",
+            "return_thermal_mass_kg",
         ):
-            if not math.isfinite(value) or value <= 0.0:
-                raise ValueError(f"{name} must be finite and greater than zero")
+            require_positive(name, getattr(self, name))
 
 
 class ChilledWaterPlant:
-    """Two-node deterministic thermal model of a chilled-water loop."""
+    """Conservative two-node explicit Euler model, with algebraic pump and evaporator."""
 
     def __init__(self, config: PlantConfig | None = None) -> None:
         self.config = config or PlantConfig()
+        self.pump = CentrifugalPump(self.config.pump)
+        self.chiller = Chiller(self.config.chiller)
 
-    def step(
-        self,
-        state: PlantState,
-        inputs: PlantInputs,
-        command: NormalizedCommand,
-        dt_s: float,
-    ) -> PlantState:
-        if not math.isfinite(dt_s) or dt_s <= 0.0:
-            raise ValueError("dt_s must be finite and greater than zero")
-
+    def maximum_timestep_s(self, water_flow_kg_s: float) -> float:
+        """Non-oscillatory passive mixing limit; no transport restriction at zero flow."""
+        require_non_negative("water_flow_kg_s", water_flow_kg_s)
+        if water_flow_kg_s == 0.0:
+            return float("inf")
         cfg = self.config
-        flow_kg_s = command.value * cfg.rated_flow_kg_s
-        cooling_power_kw = command.value * cfg.rated_cooling_power_kw
-
-        temperature_difference_k = state.return_temperature_c - state.supply_temperature_c
-        transported_heat_kw = (
-            flow_kg_s
-            * cfg.water_specific_heat_kj_per_kg_k
-            * temperature_difference_k
+        return 1.0 / (
+            water_flow_kg_s * (1.0 / cfg.supply_thermal_mass_kg + 1.0 / cfg.return_thermal_mass_kg)
         )
 
-        return_temperature_rate_c_s = (
-            inputs.heat_load_kw - transported_heat_kw
-        ) / (
-            cfg.return_thermal_mass_kg
-            * cfg.water_specific_heat_kj_per_kg_k
-        )
-        supply_temperature_rate_c_s = (
-            transported_heat_kw - cooling_power_kw
-        ) / (
-            cfg.supply_thermal_mass_kg
-            * cfg.water_specific_heat_kj_per_kg_k
-        )
+    def step(self, state: PlantState, inputs: PlantInputs, dt_s: float) -> PlantState:
+        require_positive("dt_s", dt_s)
+        cfg = self.config
+        floor_k = cfg.chiller.minimum_leaving_temperature_k
+        if min(state.supply_temperature_k, state.return_temperature_k) < floor_k:
+            raise ValueError("node temperatures must be within the chiller operating envelope")
 
+        pump = self.pump.operating_point(inputs.pump_command)
+        maximum_dt_s = self.maximum_timestep_s(pump.water_flow_kg_s)
+        if dt_s > maximum_dt_s:
+            raise ValueError(f"dt_s exceeds passive mixing limit ({maximum_dt_s:g} s)")
+        chiller = self.chiller.cooling(
+            inputs.chiller_command,
+            pump.water_flow_kg_s,
+            state.return_temperature_k,
+            cfg.water_specific_heat_j_per_kg_k,
+        )
+        transported_heat_w = (
+            pump.water_flow_kg_s
+            * cfg.water_specific_heat_j_per_kg_k
+            * (state.return_temperature_k - state.supply_temperature_k)
+        )
+        supply_rate_k_s = (transported_heat_w - chiller.cooling_power_w) / (
+            cfg.supply_thermal_mass_kg * cfg.water_specific_heat_j_per_kg_k
+        )
+        return_rate_k_s = (inputs.heat_load_w - transported_heat_w) / (
+            cfg.return_thermal_mass_kg * cfg.water_specific_heat_j_per_kg_k
+        )
         return PlantState(
-            supply_temperature_c=(
-                state.supply_temperature_c + supply_temperature_rate_c_s * dt_s
-            ),
-            return_temperature_c=(
-                state.return_temperature_c + return_temperature_rate_c_s * dt_s
-            ),
-            water_flow_kg_s=flow_kg_s,
-            cooling_power_kw=cooling_power_kw,
+            supply_temperature_k=state.supply_temperature_k + supply_rate_k_s * dt_s,
+            return_temperature_k=state.return_temperature_k + return_rate_k_s * dt_s,
+            pump=pump,
+            chiller=chiller,
         )

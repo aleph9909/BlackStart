@@ -6,15 +6,17 @@ This file tracks future milestones. It does not describe implemented functionali
 
 Repository documentation hierarchy, Python 3.12+ tooling, typed domain foundation, deterministic fixed-step clock, minimal chilled-water thermal model, bounded proportional controller, CLI demonstration, unit tests, and lint/type-check/test CI.
 
-## Phase 1 — Physical plant — PLANNED
+## Phase 1 — Physical plant — COMPLETED
 
-Build a credible simplified chilled-water system with one heat load, one chilled-water loop, independently modeled pump and chiller, supply/return temperature, flow, thermal mass, explicit equations, engineering assumptions, and validation boundaries.
+Implemented independent typed pump/chiller inputs, quadratic pump/system hydraulics, a flow/temperature-limited ideal evaporator, two water inventories with conservative Euler balances in SI, a timestep validity bound, deterministic CLI experiments, an acceptance scenario, and engineering tests/documentation.
 
-Recommended first task: separate pump hydraulics from chiller thermal capacity so one control command no longer stands in for both pieces of equipment.
+The shared Phase 0 physical command is removed. The optional retained proportional demo requests only chiller capacity; it does not constitute Phase 2 controls.
 
 ## Phase 2 — Controls — PLANNED
 
 Add PID control, equipment sequencing, startup/shutdown behavior, alarms, permissives, interlocks, and manual/auto transitions.
+
+Recommended first task: add a deterministic chiller supply-temperature PID driving `ChillerCommand`, with independent fixed pump speed, saturation/anti-windup tests, load-step response tests, and timestep sensitivity checks. Then extend pump control and equipment sequencing explicitly.
 
 ## Phase 3 — Industrial protocols — PLANNED
 

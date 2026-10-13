@@ -1,8 +1,8 @@
 # Industrial Protocols
 
-## Phase 0 status
+## Phase 1 status
 
-BlackStart does not implement an industrial protocol in Phase 0. The simulator is an in-process Python runtime with a CLI.
+BlackStart does not implement an industrial protocol in Phase 1. The simulator is an in-process Python runtime with a CLI.
 
 ## Planned roles
 

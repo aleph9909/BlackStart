@@ -1,50 +1,85 @@
 # BlackStart
 
-BlackStart is intended to become:
+BlackStart is intended to become a simulated industrial cooling plant and physical-AI
+laboratory combining process simulation, controls, industrial protocols, edge telemetry,
+fault injection, digital twins, and constrained AI operations.
 
-> A simulated industrial cooling plant and physical-AI deployment laboratory combining
-> process simulation, controls, industrial protocols, edge telemetry, fault injection,
-> digital twins, and constrained AI operations.
+**Current phase: Phase 1 — Physical plant, implemented.**
 
-**Current phase: Phase 0 — Genesis.**
+Today it runs a deterministic simplified chilled-water plant with:
 
-Today, the repository implements only a deterministic chilled-water simulation vertical
-slice:
+- independent typed pump speed and chiller capacity commands;
+- a centrifugal pump operating point from quadratic pump and system curves;
+- a flow- and temperature-limited ideal chiller evaporator;
+- two well-mixed water inventories with thermal inertia and explicit energy balances;
+- a fixed-step simulation clock, CLI experiments, and an acceptance scenario;
+- the retained Phase 0 proportional controller as an optional chiller-only demo;
+- conservation, directionality, determinism, equipment, numerical-boundary, and CLI tests;
+- `ruff`, `mypy`, `pytest`, and GitHub Actions CI, with no runtime dependencies.
 
-- a fixed-step simulation clock independent of wall-clock time;
-- typed process inputs, normalized commands, plant state, and simulation samples;
-- a two-node lumped thermal model for chilled-water supply and return;
-- one bounded proportional controller;
-- a runnable CLI demonstration;
-- unit tests for determinism, physical directionality, conservation, bounds, finiteness,
-  and clock behavior;
-- `ruff`, `mypy`, `pytest`, and GitHub Actions CI.
+This is an understandable engineering learning model, not a design-grade simulator.
+Later functionality remains in [ROADMAP.md](ROADMAP.md).
 
-It does **not** yet implement a full chilled-water plant, PID control, equipment sequencing,
-OPC UA, Modbus, MQTT, persistence, fault injection, a digital twin, an AI agent, or a
-frontend. Those belong to later phases in [`ROADMAP.md`](ROADMAP.md).
+## Run
 
-## Run the Phase 0 simulation
-
-Requires Python 3.12+.
+Requires Python 3.12+:
 
 ```bash
 python -m pip install -e ".[dev]"
 python -m services.simulator
 ```
 
-A longer or customized deterministic run:
+The default run lasts 240 steps at 1 s with a 300 kW load, pump speed 0.8, and chiller
+capacity request 0.6. These are independently fixed inputs, not autonomous controls.
+
+A customized experiment:
 
 ```bash
-python -m services.simulator --steps 300 --dt-s 1 --heat-load-kw 300 --print-every 30
+python -m services.simulator --duration-s 300 --dt-s 0.5 --heat-load-kw 350 --pump-command 0.7 --chiller-command 0.8 --print-every 60
 ```
 
-The CLI prints simulated time, heat load, the shared normalized pump/chiller command,
-water flow, supply temperature, return temperature, and cooling power.
+Use `--steps` or `--duration-s`; duration must be an integer multiple of the timestep.
+An excessive timestep is rejected with the current pump-flow-dependent mixing limit.
+
+The CLI displays simulated time, load, both commands, flow, pump head and differential
+pressure, supply/return temperatures, requested cooling, and actual cooling. All physics
+uses SI (K, W, J, kg, m, s, Pa); the CLI converts to °C, kW, and kPa.
+
+Optional retained proportional-control demo:
+
+```bash
+python -m services.simulator --demo-proportional --pump-command 0.8
+```
+
+Only the chiller request responds to supply temperature; pump speed remains fixed.
+The controller retains its Phase 0 °C interface and configured bounds. It is not Phase 2.
+
+## Deterministic acceptance experiment
+
+```bash
+python -m services.simulator --scenario acceptance --steps 240 --dt-s 1 --print-every 60
+```
+
+The scenario replaces the constant load/command arguments with these input stages:
+
+| Elapsed interval (s) | Load (kW) | Pump speed | Chiller request | Purpose |
+|---|---:|---:|---:|---|
+| 0–60 | 300 | 0.8 | 0.6 | Baseline |
+| 60–120 | 400 | 0.8 | 0.6 | Isolate increased load |
+| 120–180 | 400 | 0.8 | 0.9 | Isolate increased cooling |
+| 180 onward | 400 | 1.0 | 0.9 | Isolate increased flow |
+
+At the default initial 9 °C supply / 13 °C return, return temperature rises from
+13.235 °C at 60 s to 15.039 °C at 120 s. Increasing chiller action then reduces supply
+from 9.828 °C at 120 s to 8.555 °C at 180 s. The final pump change raises flow from
+16 to 20 kg/s without changing the 450 kW cooling request.
+
+Samples are timestamped at interval end: a change at 60 s first appears at 61 s for
+a 1 s step. Changes off the step grid apply at the next step start; no interpolation
+or hidden integration substeps occur. Input-change rows print even between periodic rows.
+The scenario cannot be combined with `--demo-proportional`.
 
 ## Quality gates
-
-Run the same gates used in CI:
 
 ```bash
 ruff check .
@@ -52,49 +87,31 @@ mypy packages services
 pytest
 ```
 
-## Phase 0 model
-
-The physical model is intentionally small but equation-based rather than synthetic
-telemetry. It represents two well-mixed water thermal masses:
-
-1. a **return node**, where the external heat load adds energy;
-2. a **supply node**, where the chiller removes energy.
-
-Water flow transports heat from return to supply. A single normalized command currently
-drives both pump flow and chiller cooling capacity. The proportional controller adjusts
-that command to move supply temperature toward 7 °C.
-
-See [`docs/PHYSICS.md`](docs/PHYSICS.md) for equations, units, assumptions, and model
-limitations, and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the current architecture.
-
 ## Repository map
 
 ```text
-.
-├── .github/workflows/ci.yml
-├── AGENTS.md
-├── CONTEXT.md
-├── ROADMAP.md
-├── README.md
-├── pyproject.toml
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── DOMAIN_MODEL.md
-│   ├── FAILURE_MODEL.md
-│   ├── PHYSICS.md
-│   ├── PROTOCOLS.md
-│   ├── SAFETY_MODEL.md
-│   └── DECISIONS/
-│       └── ADR-0001-phase-0-boundaries.md
-├── packages/
-│   ├── control/
-│   ├── domain/
-│   └── physics/
-├── services/
-│   └── simulator/
-└── tests/
-    └── unit/
+.github/workflows/ci.yml
+AGENTS.md
+CONTEXT.md
+ROADMAP.md
+pyproject.toml
+docs/
+  ARCHITECTURE.md
+  DOMAIN_MODEL.md
+  PHYSICS.md
+  FAILURE_MODEL.md
+  PROTOCOLS.md
+  SAFETY_MODEL.md
+  DECISIONS/
+    ADR-0001-phase-0-boundaries.md
+    ADR-0002-independent-physical-plant.md
+packages/
+  domain/           # typed SI inputs, state, and clock
+  physics/          # pump.py, chiller.py, chilled_water.py
+  control/          # retained proportional demo
+services/simulator/ # runner.py, scenarios.py, __main__.py
+tests/unit/
 ```
 
-The repository deliberately avoids empty placeholder services for future phases. New
-boundaries should be added when they acquire real implementation.
+See [CONTEXT.md](CONTEXT.md) for current truth, [PHYSICS.md](docs/PHYSICS.md) for equations,
+parameters and limitations, and [ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundaries.

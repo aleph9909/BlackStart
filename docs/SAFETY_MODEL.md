@@ -1,8 +1,8 @@
 # Safety Model
 
-## Phase 0 status
+## Phase 1 status
 
-There is no AI agent, protocol write path, operator UI, or autonomous actuation service in Phase 0. Therefore no claim is made that an executable safety policy engine exists.
+There is no AI agent, protocol write path, operator UI, or autonomous actuation service in Phase 1. Therefore no claim is made that an executable safety policy engine exists.
 
 ## Architectural invariants
 

@@ -1,93 +1,116 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
-def _require_finite(name: str, value: float) -> None:
+def require_finite(name: str, value: float) -> None:
     if not math.isfinite(value):
         raise ValueError(f"{name} must be finite")
 
 
+def require_non_negative(name: str, value: float) -> None:
+    require_finite(name, value)
+    if value < 0.0:
+        raise ValueError(f"{name} must be non-negative")
+
+
+def require_positive(name: str, value: float) -> None:
+    require_finite(name, value)
+    if value <= 0.0:
+        raise ValueError(f"{name} must be greater than zero")
+
+
 @dataclass(frozen=True)
 class NormalizedCommand:
-    """Dimensionless command constrained to the closed interval [0, 1]."""
+    """Dimensionless command constrained to [0, 1]; retained for Phase 0 control."""
 
     value: float
 
     def __post_init__(self) -> None:
-        _require_finite("value", self.value)
+        require_finite("value", self.value)
         if not 0.0 <= self.value <= 1.0:
             raise ValueError("value must be between 0.0 and 1.0")
 
 
 @dataclass(frozen=True)
-class PlantInputs:
-    """Exogenous physical inputs for one plant step."""
+class PumpCommand(NormalizedCommand):
+    """Pump rotational speed as a fraction of full speed."""
 
-    heat_load_kw: float
+
+@dataclass(frozen=True)
+class ChillerCommand(NormalizedCommand):
+    """Requested fraction of rated thermal cooling capacity."""
+
+
+@dataclass(frozen=True)
+class PlantInputs:
+    """Independent physical inputs, held constant during one integration step."""
+
+    heat_load_w: float
+    pump_command: PumpCommand
+    chiller_command: ChillerCommand
 
     def __post_init__(self) -> None:
-        _require_finite("heat_load_kw", self.heat_load_kw)
-        if self.heat_load_kw < 0.0:
-            raise ValueError("heat_load_kw must be non-negative")
+        require_non_negative("heat_load_w", self.heat_load_w)
+        if not isinstance(self.pump_command, PumpCommand):
+            raise TypeError("pump_command must be a PumpCommand")
+        if not isinstance(self.chiller_command, ChillerCommand):
+            raise TypeError("chiller_command must be a ChillerCommand")
+
+
+@dataclass(frozen=True)
+class PumpState:
+    """Quasi-steady operating point; head is differential head, not static pressure."""
+
+    volume_flow_m3_s: float = 0.0
+    water_flow_kg_s: float = 0.0
+    head_m: float = 0.0
+    differential_pressure_pa: float = 0.0
+
+    def __post_init__(self) -> None:
+        for name in self.__dataclass_fields__:
+            require_non_negative(name, getattr(self, name))
+
+
+@dataclass(frozen=True)
+class ChillerState:
+    """Requested/actual cooling and instantaneous outlet before supply mixing."""
+
+    requested_cooling_power_w: float = 0.0
+    cooling_power_w: float = 0.0
+    leaving_temperature_k: float | None = None
+
+    def __post_init__(self) -> None:
+        require_non_negative("requested_cooling_power_w", self.requested_cooling_power_w)
+        require_non_negative("cooling_power_w", self.cooling_power_w)
+        if self.cooling_power_w > self.requested_cooling_power_w:
+            raise ValueError("actual cooling must not exceed requested cooling")
+        if self.leaving_temperature_k is not None:
+            require_positive("leaving_temperature_k", self.leaving_temperature_k)
 
 
 @dataclass(frozen=True)
 class PlantState:
-    """Observed physical state of the simplified chilled-water loop."""
+    """Two well-mixed inventories in kelvin, plus algebraic equipment observations."""
 
-    supply_temperature_c: float
-    return_temperature_c: float
-    water_flow_kg_s: float
-    cooling_power_kw: float
+    supply_temperature_k: float
+    return_temperature_k: float
+    pump: PumpState = field(default_factory=PumpState)
+    chiller: ChillerState = field(default_factory=ChillerState)
 
     def __post_init__(self) -> None:
-        for name, value in (
-            ("supply_temperature_c", self.supply_temperature_c),
-            ("return_temperature_c", self.return_temperature_c),
-            ("water_flow_kg_s", self.water_flow_kg_s),
-            ("cooling_power_kw", self.cooling_power_kw),
-        ):
-            _require_finite(name, value)
-
-        if self.water_flow_kg_s < 0.0:
-            raise ValueError("water_flow_kg_s must be non-negative")
-        if self.cooling_power_kw < 0.0:
-            raise ValueError("cooling_power_kw must be non-negative")
+        require_positive("supply_temperature_k", self.supply_temperature_k)
+        require_positive("return_temperature_k", self.return_temperature_k)
 
 
 @dataclass(frozen=True)
 class SimulationSample:
-    """One deterministic observation emitted by the simulator service."""
+    """End-of-step temperatures and equipment/input values used over that interval."""
 
     sim_time_s: float
-    heat_load_kw: float
-    pump_command: float
-    supply_temperature_c: float
-    return_temperature_c: float
-    water_flow_kg_s: float
-    cooling_power_kw: float
+    inputs: PlantInputs
+    state: PlantState
 
     def __post_init__(self) -> None:
-        for name, value in (
-            ("sim_time_s", self.sim_time_s),
-            ("heat_load_kw", self.heat_load_kw),
-            ("pump_command", self.pump_command),
-            ("supply_temperature_c", self.supply_temperature_c),
-            ("return_temperature_c", self.return_temperature_c),
-            ("water_flow_kg_s", self.water_flow_kg_s),
-            ("cooling_power_kw", self.cooling_power_kw),
-        ):
-            _require_finite(name, value)
-
-        if self.sim_time_s < 0.0:
-            raise ValueError("sim_time_s must be non-negative")
-        if self.heat_load_kw < 0.0:
-            raise ValueError("heat_load_kw must be non-negative")
-        if not 0.0 <= self.pump_command <= 1.0:
-            raise ValueError("pump_command must be between 0.0 and 1.0")
-        if self.water_flow_kg_s < 0.0:
-            raise ValueError("water_flow_kg_s must be non-negative")
-        if self.cooling_power_kw < 0.0:
-            raise ValueError("cooling_power_kw must be non-negative")
+        require_non_negative("sim_time_s", self.sim_time_s)

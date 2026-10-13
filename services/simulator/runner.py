@@ -1,44 +1,52 @@
 from __future__ import annotations
 
-import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from itertools import pairwise
 
 from packages.control import BoundedProportionalController
 from packages.domain import (
+    ChillerCommand,
     FixedStepClock,
     PlantInputs,
     PlantState,
+    PumpCommand,
     SimulationClock,
     SimulationSample,
 )
+from packages.domain.models import require_non_negative, require_positive
 from packages.physics import ChilledWaterPlant
 
 
 @dataclass(frozen=True)
 class SimulationConfig:
-    """Top-level deterministic run configuration."""
+    """Run parameters in SI; no controller is selected by default."""
 
-    steps: int = 180
+    steps: int = 240
     dt_s: float = 1.0
-    heat_load_kw: float = 300.0
-    initial_supply_temperature_c: float = 9.0
-    initial_return_temperature_c: float = 13.0
+    heat_load_w: float = 300_000.0
+    pump_command: PumpCommand = field(default_factory=lambda: PumpCommand(0.8))
+    chiller_command: ChillerCommand = field(default_factory=lambda: ChillerCommand(0.6))
+    initial_supply_temperature_k: float = 282.15
+    initial_return_temperature_k: float = 286.15
 
     def __post_init__(self) -> None:
-        if self.steps <= 0:
-            raise ValueError("steps must be greater than zero")
-        for name, value in (
-            ("dt_s", self.dt_s),
-            ("heat_load_kw", self.heat_load_kw),
-            ("initial_supply_temperature_c", self.initial_supply_temperature_c),
-            ("initial_return_temperature_c", self.initial_return_temperature_c),
-        ):
-            if not math.isfinite(value):
-                raise ValueError(f"{name} must be finite")
-        if self.dt_s <= 0.0:
-            raise ValueError("dt_s must be greater than zero")
-        if self.heat_load_kw < 0.0:
-            raise ValueError("heat_load_kw must be non-negative")
+        if not isinstance(self.steps, int) or isinstance(self.steps, bool) or self.steps <= 0:
+            raise ValueError("steps must be a positive integer")
+        require_positive("dt_s", self.dt_s)
+        require_positive("initial_supply_temperature_k", self.initial_supply_temperature_k)
+        require_positive("initial_return_temperature_k", self.initial_return_temperature_k)
+        PlantInputs(self.heat_load_w, self.pump_command, self.chiller_command)
+
+
+@dataclass(frozen=True)
+class InputChange:
+    """Inputs applied at the first step starting at/after elapsed start_s."""
+
+    start_s: float
+    inputs: PlantInputs
+
+    def __post_init__(self) -> None:
+        require_non_negative("start_s", self.start_s)
 
 
 def run_simulation(
@@ -47,44 +55,41 @@ def run_simulation(
     plant: ChilledWaterPlant | None = None,
     controller: BoundedProportionalController | None = None,
     clock: SimulationClock | None = None,
+    input_schedule: tuple[InputChange, ...] | None = None,
 ) -> tuple[SimulationSample, ...]:
-    """Run a deterministic fixed-step simulation and return every emitted sample."""
-
-    run_config = config or SimulationConfig()
-    simulation_clock = clock or FixedStepClock(step_s=run_config.dt_s)
-    if not math.isclose(simulation_clock.step_s, run_config.dt_s, rel_tol=0.0, abs_tol=0.0):
+    """Compose clock and plant; optional Phase 0 controller commands only the chiller."""
+    cfg = config or SimulationConfig()
+    simulation_clock = clock or FixedStepClock(step_s=cfg.dt_s)
+    if simulation_clock.step_s != cfg.dt_s:
         raise ValueError("clock step_s must exactly match SimulationConfig.dt_s")
-
-    physical_plant = plant or ChilledWaterPlant()
-    control = controller or BoundedProportionalController()
-    inputs = PlantInputs(heat_load_kw=run_config.heat_load_kw)
-    state = PlantState(
-        supply_temperature_c=run_config.initial_supply_temperature_c,
-        return_temperature_c=run_config.initial_return_temperature_c,
-        water_flow_kg_s=0.0,
-        cooling_power_kw=0.0,
+    if input_schedule is not None:
+        if controller is not None:
+            raise ValueError("a scripted schedule and a demo controller are mutually exclusive")
+        if not input_schedule or input_schedule[0].start_s != 0.0:
+            raise ValueError("input_schedule must start at zero")
+        if any(b.start_s <= a.start_s for a, b in pairwise(input_schedule)):
+            raise ValueError("input_schedule times must be strictly increasing")
+    schedule = input_schedule or (
+        InputChange(0.0, PlantInputs(cfg.heat_load_w, cfg.pump_command, cfg.chiller_command)),
     )
-
+    physical_plant = plant or ChilledWaterPlant()
+    state = PlantState(cfg.initial_supply_temperature_k, cfg.initial_return_temperature_k)
+    schedule_index = 0
     samples: list[SimulationSample] = []
-    for _ in range(run_config.steps):
-        command = control.command(state.supply_temperature_c)
-        state = physical_plant.step(
-            state=state,
-            inputs=inputs,
-            command=command,
-            dt_s=simulation_clock.step_s,
-        )
-        now_s = simulation_clock.advance()
-        samples.append(
-            SimulationSample(
-                sim_time_s=now_s,
-                heat_load_kw=inputs.heat_load_kw,
-                pump_command=command.value,
-                supply_temperature_c=state.supply_temperature_c,
-                return_temperature_c=state.return_temperature_c,
-                water_flow_kg_s=state.water_flow_kg_s,
-                cooling_power_kw=state.cooling_power_kw,
+    for index in range(cfg.steps):
+        elapsed_s = index * cfg.dt_s
+        while (
+            schedule_index + 1 < len(schedule) and elapsed_s >= schedule[schedule_index + 1].start_s
+        ):
+            schedule_index += 1
+        inputs = schedule[schedule_index].inputs
+        if controller is not None:
+            # The existing controller API uses °C; conversion stays outside physics.
+            inputs = PlantInputs(
+                inputs.heat_load_w,
+                inputs.pump_command,
+                ChillerCommand(controller.command(state.supply_temperature_k - 273.15).value),
             )
-        )
-
+        state = physical_plant.step(state, inputs, simulation_clock.step_s)
+        samples.append(SimulationSample(simulation_clock.advance(), inputs, state))
     return tuple(samples)

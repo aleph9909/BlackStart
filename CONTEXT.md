@@ -2,82 +2,87 @@
 
 ## Current phase
 
-**Phase 0 — Genesis is implemented.**
+**Phase 1 — Physical plant is implemented.** This file describes what works now;
+future capabilities belong in `ROADMAP.md`.
 
-This document describes repository truth only. Future architecture belongs in `ROADMAP.md`.
+BlackStart runs a local deterministic chilled-water simulation with one external heat
+load, one closed water loop, one algebraic centrifugal pump, one ideal chiller evaporator,
+and two well-mixed thermal inventories. Python 3.12+, the fixed-step clock, proportional
+controller, CLI, dependency-free runtime, development tooling, and CI are retained from
+Phase 0. Phase 1 removes its shared pump/chiller physical command.
 
-## What BlackStart does today
+## Authoritative runtime
 
-BlackStart currently runs a deterministic, fixed-step simulation of a deliberately simplified chilled-water loop. The implemented vertical slice contains typed domain objects, a fixed-step simulation clock, a two-node chilled-water thermal model, a bounded proportional controller, a simulator orchestration service, a CLI invoked with `python -m services.simulator`, unit tests, lint/type-check/test quality gates, and GitHub Actions CI.
+`python -m services.simulator` parses experiment settings and calls
+`services.simulator.runner.run_simulation`. The runner selects independent `PlantInputs`
+for each interval, optionally applies the retained proportional controller only to the
+chiller request, calls `ChilledWaterPlant.step`, advances the injected clock, and emits
+an immutable `SimulationSample`.
 
-## Authoritative runtime path
+The physics package neither calls a controller nor reads wall-clock time. The default
+run has fixed independent inputs. `scenarios.acceptance_schedule` supplies a four-stage
+load/chiller/pump experiment; it is not equipment startup sequencing.
 
-```text
-CLI
-  -> services.simulator.runner
-      -> FixedStepClock
-      -> BoundedProportionalController
-      -> ChilledWaterPlant.step
-      -> SimulationSample
-  -> deterministic text output
-```
+## Domain and units
 
-No network service or external infrastructure participates in Phase 0.
+`PumpCommand` and `ChillerCommand` are separate bounded `[0, 1]` types. `PlantInputs`
+contains the external heat load in W and both commands. `PlantState` contains supply and
+return temperatures in K plus `PumpState` and `ChillerState`. Flow, head, pressure,
+requested/actual cooling, and the instantaneous evaporator outlet are explicit. The
+outlet is `None` at zero flow. `SimulationSample` contains interval inputs, end-of-step
+state, and simulated end time. CLI conversions to kW, °C and kPa stay outside physics.
 
-## Implemented components
+These intentionally evolve the Phase 0 constructor signatures and fields; they do not
+preserve the old kW/°C plant API or shared `step(..., command=...)` signature.
 
-### Domain — `packages/domain`
+## Physical implementation
 
-Defines and validates `PlantInputs` in kW, `NormalizedCommand` in `[0, 1]`, `PlantState` in °C/kg/s/kW, and `SimulationSample` with simulated timestamp plus plant/control observations.
+- `physics/pump.py` solves a quadratic centrifugal-pump curve against closed-loop
+  quadratic resistance. At full speed the default flow is 20 kg/s and head 20 m.
+- `physics/chiller.py` computes requested rated capacity independently of pump speed.
+  Actual cooling is limited by water flow, an 8 K maximum evaporator drop, and sensible
+  heat above the illustrative 4 °C minimum evaporator leaving temperature.
+- `physics/chilled_water.py` retains conservative two-node explicit Euler balances:
+  `dE/dt = Q_load - Q_cooling`. Internal transport cancels.
+- The allowable step is `dt <= 1 / [m_dot (1/M_s + 1/M_r)]` when flow is nonzero.
+  At full default flow this is 12.5 s; default timestep is 1 s. Invalid initial
+  temperatures below the equipment envelope and excessive steps are rejected.
+- Temperature telemetry is not clamped. The flow/temperature envelope and timestep
+  restriction preserve the lower bound from supported initial conditions.
 
-### Simulation time — `packages/domain/clock.py`
+## Control truth
 
-`FixedStepClock` advances by an explicit positive timestep. Plant physics never queries wall-clock time.
+The retained bounded proportional controller remains in `packages/control`. The optional
+`--demo-proportional` runner adapter converts SI temperature to its existing °C interface
+and converts its output to `ChillerCommand`. It never adjusts pump speed. There is no
+PID, differential-pressure controller, sequencing, alarms, permissives, interlocks, or
+manual/auto logic. The chiller envelope is an ideal equipment heat-transfer assumption,
+not a simulated PLC protection decision.
 
-### Physics — `packages/physics`
+## Verification
 
-`ChilledWaterPlant` uses explicit Euler integration over two well-mixed water nodes. The return-side thermal mass receives the external heat load; the supply-side thermal mass receives chilled return flow and chiller heat removal. Pump flow and chiller capacity are both proportional to the same normalized Phase 0 command.
+Tests cover identical input-sequence repeatability, simulation time, separate actuation,
+pump/system-curve intersection and affinity behavior, increased hydraulic resistance,
+chiller zero action and flow/temperature limits, thermal directionality, balanced
+steady state, signed passive mixing, single- and multi-step energy conservation,
+unequal inventory sizes, Euler convergence, supported timestep boundaries, lower-envelope
+preservation, invalid inputs, retained controller bounds, and CLI signals/errors.
 
-The modeled whole-loop energy relationship is `dE_stored/dt = Q_load - Q_cooling`. See `docs/PHYSICS.md`.
+## Known limitations
 
-### Control — `packages/control`
+The illustrative coefficients and equipment envelope are not calibrated to a real
+plant. There is no transport delay, dynamic pump inertia, static lift, pressure network,
+valve, condenser, ambient term, pump heat, COP/electrical-energy accounting, fluid-property
+variation, boiling/freezing model, sensor behavior, or fault injection. Constant-property
+water is a learning approximation, not a validated wide-temperature-range model.
+Algebraic equipment values describe the just-completed interval; node temperatures are
+end-of-step values. All samples are retained in memory.
 
-`BoundedProportionalController` compares supply temperature with a target and adjusts a shared normalized pump/chiller command. It is intentionally not a PID controller.
+No protocol, edge service, message bus, persistence, observability service, digital twin,
+AI system, approval workflow, hardware, frontend, or deployment infrastructure exists.
 
-### Simulator service — `services/simulator`
+## Next task
 
-Owns orchestration only. It composes the clock, controller, and plant without moving controller behavior into the physics package.
-
-## What is simulated
-
-- one external thermal load;
-- one supply thermal mass;
-- one return thermal mass;
-- one aggregate pump-flow relationship;
-- one aggregate chiller-cooling relationship;
-- one shared bounded control command.
-
-## What is not implemented
-
-There is no independent pump/chiller model, pressure or hydraulic network, valves, towers, heat exchangers, equipment state machine, PID control, sequencing, alarms, interlocks, permissives, manual/auto mode, OPC UA, Modbus TCP, edge gateway, MQTT, PostgreSQL/TimescaleDB, observability infrastructure, fault injection, digital-twin state cloning, AI investigation or actuation, human approval workflow, frontend, or Docker Compose infrastructure.
-
-## Interfaces
-
-The only user-facing interface is the local CLI. There are no HTTP or industrial-protocol interfaces.
-
-## Testing truth
-
-Unit tests cover deterministic repeatability, heat-load directionality, cooling-command directionality, modeled energy conservation, non-negative flow, finite temperatures and flow, controller hard bounds, and deterministic clock advancement.
-
-## Major known limitations
-
-- A single command drives both pump flow and chiller cooling power; real plants control these independently.
-- Both loop sections are perfectly mixed lumped thermal masses.
-- Piping transport delay, pressure drop, pump curves, valve characteristics, heat losses, ambient conditions, chiller part-load efficiency, and electrical consumption are omitted.
-- Explicit Euler is adequate for the current one-second nominal timestep and model parameters, but no general stability guarantee is claimed.
-- The controller is proportional-only and uses a fixed nominal bias.
-- No sensor noise, quality state, communications behavior, or fault state exists yet.
-
-## Next engineering task
-
-Phase 1 should deepen the physical plant without adding protocols or AI. The recommended next slice is to separate pump flow from chiller cooling and introduce a credible hydraulic/thermal chilled-water loop with independently documented equipment parameters and invariants.
+Phase 2 should first add a deterministic chiller supply-temperature PID using the existing
+`ChillerCommand` interface, with pump speed held independently fixed. Establish response,
+saturation, anti-windup, and timestep tests before adding sequencing or other controls.
