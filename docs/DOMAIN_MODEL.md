@@ -1,47 +1,69 @@
 # Domain Model
 
-## Physical interfaces
+## Commands and dynamic state
 
-All domain objects are frozen dataclasses. Physical quantities use SI; field suffixes
-state units. There are no loose telemetry dictionaries.
+All objects are frozen dataclasses. Physical fields use SI and unit suffixes.
 
 | Type | Fields / responsibility | Validation |
 |---|---|---|
-| `NormalizedCommand` | Retained generic Phase 0 controller output | Finite fraction in [0, 1] |
-| `PumpCommand` | `.value`: fraction of pump rotational speed | Inherits bounded fraction validation |
-| `ChillerCommand` | `.value`: requested fraction of rated cooling | Inherits bounded fraction validation |
-| `PlantInputs` | `heat_load_w`, `pump_command`, `chiller_command` | Nonnegative finite load; equipment command types cannot be swapped |
-| `PumpState` | `volume_flow_m3_s`, `water_flow_kg_s`, `head_m`, `differential_pressure_pa` | Finite nonnegative observations |
-| `ChillerState` | `requested_cooling_power_w`, `cooling_power_w`, `leaving_temperature_k` | Finite nonnegative powers, actual <= request, positive finite outlet if present |
-| `PlantState` | `supply_temperature_k`, `return_temperature_k`, nested pump/chiller observations | Positive finite K; plant additionally enforces its equipment envelope |
-| `SimulationSample` | `sim_time_s`, `inputs`, `state` | Finite nonnegative simulated end timestamp |
+| `NormalizedCommand` | Retained Phase 0 controller output | Finite fraction in [0, 1] |
+| `PumpCommand` | `.value`: fraction of pump rotational speed | Bounded fraction |
+| `ChillerCommand` | `.value`: requested fraction of rated cooling | Bounded fraction |
+| `PlantInputs` | `heat_load_w`, `pump_command`, `chiller_command` | Finite nonnegative load; command types cannot be swapped |
+| `PlantState` | Only `supply_temperature_k`, `return_temperature_k` | Positive finite K; no global chiller-temperature floor |
 
-Commands remain independent even if low flow limits *actual* chiller cooling. Physics
-never rewrites either command. `None` denotes no evaporator outlet observation at zero
-flow; it does not fabricate a stream temperature.
+`PlantState` represents dynamic physical state at a single instant. Only these two
+inventory temperatures carry thermal memory. It contains no flow, head, cooling power
+or evaporator leaving-temperature observations.
 
-Only node temperatures carry thermal memory. Equipment observations are recalculated
-from commands/current temperatures each step, regardless of prior observed flow/power.
-Their zero defaults describe an initial unobserved operating point, not a startup state.
+## Equipment observations and transitions
 
-## Orchestration interfaces
+| Type | Fields / responsibility | Temporal meaning |
+|---|---|---|
+| `PumpObservation` | Volume/mass flow, head, differential pressure | Algebraic operating point used in the interval |
+| `ChillerObservation` | Requested/actual cooling power, leaving temperature | Computed from interval flow and previous return temperature |
+| `EquipmentObservations` | `pump`, `chiller` | Groups equipment behavior for one integration interval |
+| `StepResult` | `previous_state`, `inputs`, `observations`, `next_state` | Physical transition returned by `plant.step(state, inputs, dt_s)` |
+| `SimulationSample` | `start_time_s`, `end_time_s`, `transition` | Transition during `[start_time_s, end_time_s)` |
 
-`SimulationConfig` holds the fixed step count/timestep, SI load and initial temperatures,
-and typed default commands. `InputChange(start_s, inputs)` describes a piecewise-constant
-experimental input. Schedules must begin at elapsed zero and strictly increase; an off-grid
-change applies at the first subsequent interval start. An injected `SimulationClock`
-must exactly match the configured timestep.
+The sample's previous state is at `start_time_s`, its next state at `end_time_s`.
+Inputs are held constant across that interval, and observations are the exact equipment
+values used to advance its energy balances. The first 1 s sample starts at 0 and ends
+at 1; the second starts at 1 and ends at 2. The evaporator outlet is not falsely attached
+to the state at the end. The CLI's `time_s` column is `end_time_s`; its temperatures are
+`transition.next_state` and equipment columns are `transition.observations`.
 
-The existing controller retains its °C configuration and returns `NormalizedCommand`;
-the optional simulator adapter converts that output to `ChillerCommand`. It is not
-embedded in physical models and cannot modify pump speed.
+Observation powers/flow/head/pressure are finite and nonnegative; actual cooling cannot
+exceed request. Outlet temperature is positive finite K when a stream exists and `None`
+at zero flow. An already-colder inlet passes unchanged with zero active cooling.
+Commands remain independent even when flow limits actual cooling. No observations or
+states are mutated during a step.
 
-## API evolution
+## Hydraulic configuration ownership
 
-Phase 1 intentionally replaces `PlantInputs(heat_load_kw=...)`, the shared physics
-`command` argument, flat °C/kW `PlantState`, and flat sample observations. The physical
-signature is now `plant.step(state, inputs, dt_s)`. Consumers use nested typed state and
-SI fields; presentation performs explicit unit conversions.
+`PumpConfig` owns `full_speed_shutoff_head_m` and `pump_curve_coefficient_s2_m5`.
+`HydraulicLoopConfig` owns `system_resistance_s2_m5`, `water_density_kg_m3` and `gravity_m_s2`.
+`PlantConfig` composes these with the chiller and thermal inventory configuration.
+`CentrifugalPump.operating_point(command, loop)` combines the pump and hydraulic curves;
+changing loop resistance does not change intrinsic pump parameters. No fault framework
+or controllable valve is introduced by this boundary.
 
-Modes, alarms, interlocks, permissives, tag/sensor identities, quality, fault state,
-protocol commands, authority, and approvals are deferred until their implementation phase.
+## Orchestration and API evolution
+
+`SimulationConfig` holds step count/timestep, SI load/initial temperatures and default
+commands. `InputChange(start_s, inputs)` describes a piecewise-constant experiment.
+Schedules start at elapsed zero and strictly increase; off-grid changes apply at the
+first subsequent interval start. An injected clock must match the configured timestep.
+Elapsed schedule time remains relative to run start even for a nonzero clock origin.
+Samples expose absolute simulation start/end times.
+
+The retained controller uses its existing °C interface and returns `NormalizedCommand`;
+the optional runner adapter converts to `ChillerCommand`. It cannot change pump speed.
+
+The initial Phase 1 mixed `PlantState`/`sim_time_s` sample API is intentionally replaced.
+Consumers now obtain state, inputs and observations through the explicit transition;
+`PumpState`/`ChillerState` become `PumpObservation`/`ChillerObservation`. The physical
+signature stays `plant.step(state, inputs, dt_s)`, returning a `StepResult`.
+
+Modes, alarms, interlocks, permissives, sensor/tag identities, quality, faults, protocols,
+authority and approvals remain future work.

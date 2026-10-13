@@ -26,29 +26,42 @@ load/chiller/pump experiment; it is not equipment startup sequencing.
 ## Domain and units
 
 `PumpCommand` and `ChillerCommand` are separate bounded `[0, 1]` types. `PlantInputs`
-contains the external heat load in W and both commands. `PlantState` contains supply and
-return temperatures in K plus `PumpState` and `ChillerState`. Flow, head, pressure,
-requested/actual cooling, and the instantaneous evaporator outlet are explicit. The
-outlet is `None` at zero flow. `SimulationSample` contains interval inputs, end-of-step
-state, and simulated end time. CLI conversions to kW, °C and kPa stay outside physics.
+contains the external heat load in W and both commands. `PlantState` contains only supply
+and return temperatures in K at one simulation instant. `PumpObservation` describes flow,
+head and pressure; `ChillerObservation` describes requested/actual cooling and the
+instantaneous evaporator outlet calculated from the previous return temperature.
+`EquipmentObservations` groups these interval quantities. Outlet is `None` at zero flow.
 
-These intentionally evolve the Phase 0 constructor signatures and fields; they do not
-preserve the old kW/°C plant API or shared `step(..., command=...)` signature.
+`ChilledWaterPlant.step` returns `StepResult(previous_state, inputs, observations,
+next_state)`. `SimulationSample(start_time_s, end_time_s, transition)` records that result
+for `[start_time_s, end_time_s)`. The previous state is at the start; observations and
+inputs apply to the interval; next state is at the end. CLI `time_s` displays the end,
+with equipment values from the interval and temperatures at its end. CLI conversions
+stay outside physics. No equipment values are embedded in dynamic `PlantState`.
+
+These intentionally evolve Phase 0 interfaces and the initial Phase 1 mixed-state API;
+there is no shared `step(..., command=...)` signature or ambiguous `sim_time_s` sample.
 
 ## Physical implementation
 
 - `physics/pump.py` solves a quadratic centrifugal-pump curve against closed-loop
-  quadratic resistance. At full speed the default flow is 20 kg/s and head 20 m.
+  quadratic resistance. `PumpConfig` owns only the intrinsic pump curve. Separate
+  `HydraulicLoopConfig` owns system resistance, density and gravity; `PlantConfig`
+  composes both. At full speed the default flow is 20 kg/s and head 20 m.
 - `physics/chiller.py` computes requested rated capacity independently of pump speed.
   Actual cooling is limited by water flow, an 8 K maximum evaporator drop, and sensible
-  heat above the illustrative 4 °C minimum evaporator leaving temperature.
+  heat above the illustrative 4 °C minimum evaporator leaving temperature. Inlet
+  water already below this envelope passes unchanged with zero active cooling. The
+  envelope never becomes a global lower validity bound for the thermal inventories.
 - `physics/chilled_water.py` retains conservative two-node explicit Euler balances:
   `dE/dt = Q_load - Q_cooling`. Internal transport cancels.
 - The allowable step is `dt <= 1 / [m_dot (1/M_s + 1/M_r)]` when flow is nonzero.
-  At full default flow this is 12.5 s; default timestep is 1 s. Invalid initial
-  temperatures below the equipment envelope and excessive steps are rejected.
-- Temperature telemetry is not clamped. The flow/temperature envelope and timestep
-  restriction preserve the lower bound from supported initial conditions.
+  At full default flow this is 12.5 s; default timestep is 1 s. Excessive steps are
+  rejected. Dynamic temperatures must be positive finite K, independently of the
+  chiller setting; no additional global supported-temperature bound is introduced.
+- Temperature telemetry is not clamped. From initial inventories at/above the chiller
+  minimum, its cooling envelope and the timestep bound preserve that lower value.
+  Colder initial water is also accepted and conserves energy without artificial heating.
 
 ## Control truth
 
@@ -66,7 +79,10 @@ pump/system-curve intersection and affinity behavior, increased hydraulic resist
 chiller zero action and flow/temperature limits, thermal directionality, balanced
 steady state, signed passive mixing, single- and multi-step energy conservation,
 unequal inventory sizes, Euler convergence, supported timestep boundaries, lower-envelope
-preservation, invalid inputs, retained controller bounds, and CLI signals/errors.
+preservation for initially warm water, below-envelope initial states and passive cold
+passage, hydraulic-configuration ownership, pre-step observation derivation, explicit
+interval boundaries/state continuity, invalid inputs, retained controller bounds, and
+CLI signals/errors.
 
 ## Known limitations
 
@@ -75,8 +91,9 @@ plant. There is no transport delay, dynamic pump inertia, static lift, pressure 
 valve, condenser, ambient term, pump heat, COP/electrical-energy accounting, fluid-property
 variation, boiling/freezing model, sensor behavior, or fault injection. Constant-property
 water is a learning approximation, not a validated wide-temperature-range model.
-Algebraic equipment values describe the just-completed interval; node temperatures are
-end-of-step values. All samples are retained in memory.
+Algebraic observations describe the just-completed interval and live separately from
+the dynamic before/after states. Absolute-positive-K validation is mathematical domain
+validation, not evidence of liquid-water validity across that full range. All samples are retained in memory.
 
 No protocol, edge service, message bus, persistence, observability service, digital twin,
 AI system, approval workflow, hardware, frontend, or deployment infrastructure exists.

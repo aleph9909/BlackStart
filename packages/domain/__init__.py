@@ -3,24 +3,28 @@
 from packages.domain.clock import FixedStepClock, SimulationClock
 from packages.domain.models import (
     ChillerCommand,
-    ChillerState,
+    ChillerObservation,
+    EquipmentObservations,
     NormalizedCommand,
     PlantInputs,
     PlantState,
     PumpCommand,
-    PumpState,
+    PumpObservation,
     SimulationSample,
+    StepResult,
 )
 
 __all__ = [
     "ChillerCommand",
-    "ChillerState",
+    "ChillerObservation",
+    "EquipmentObservations",
     "FixedStepClock",
     "NormalizedCommand",
     "PlantInputs",
     "PlantState",
     "PumpCommand",
-    "PumpState",
+    "PumpObservation",
     "SimulationClock",
     "SimulationSample",
+    "StepResult",
 ]

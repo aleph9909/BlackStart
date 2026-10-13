@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from packages.domain import PlantInputs, PlantState
+from packages.domain import EquipmentObservations, PlantInputs, PlantState, StepResult
 from packages.domain.models import require_non_negative, require_positive
 from packages.physics.chiller import Chiller, ChillerConfig
+from packages.physics.hydraulic_loop import HydraulicLoopConfig
 from packages.physics.pump import CentrifugalPump, PumpConfig
 
 
@@ -16,6 +17,7 @@ class PlantConfig:
     supply_thermal_mass_kg: float = 500.0
     return_thermal_mass_kg: float = 500.0
     pump: PumpConfig = field(default_factory=PumpConfig)
+    hydraulic_loop: HydraulicLoopConfig = field(default_factory=HydraulicLoopConfig)
     chiller: ChillerConfig = field(default_factory=ChillerConfig)
 
     def __post_init__(self) -> None:
@@ -45,14 +47,10 @@ class ChilledWaterPlant:
             water_flow_kg_s * (1.0 / cfg.supply_thermal_mass_kg + 1.0 / cfg.return_thermal_mass_kg)
         )
 
-    def step(self, state: PlantState, inputs: PlantInputs, dt_s: float) -> PlantState:
+    def step(self, state: PlantState, inputs: PlantInputs, dt_s: float) -> StepResult:
         require_positive("dt_s", dt_s)
         cfg = self.config
-        floor_k = cfg.chiller.minimum_leaving_temperature_k
-        if min(state.supply_temperature_k, state.return_temperature_k) < floor_k:
-            raise ValueError("node temperatures must be within the chiller operating envelope")
-
-        pump = self.pump.operating_point(inputs.pump_command)
+        pump = self.pump.operating_point(inputs.pump_command, cfg.hydraulic_loop)
         maximum_dt_s = self.maximum_timestep_s(pump.water_flow_kg_s)
         if dt_s > maximum_dt_s:
             raise ValueError(f"dt_s exceeds passive mixing limit ({maximum_dt_s:g} s)")
@@ -73,9 +71,13 @@ class ChilledWaterPlant:
         return_rate_k_s = (inputs.heat_load_w - transported_heat_w) / (
             cfg.return_thermal_mass_kg * cfg.water_specific_heat_j_per_kg_k
         )
-        return PlantState(
+        next_state = PlantState(
             supply_temperature_k=state.supply_temperature_k + supply_rate_k_s * dt_s,
             return_temperature_k=state.return_temperature_k + return_rate_k_s * dt_s,
-            pump=pump,
-            chiller=chiller,
+        )
+        return StepResult(
+            previous_state=state,
+            inputs=inputs,
+            observations=EquipmentObservations(pump=pump, chiller=chiller),
+            next_state=next_state,
         )

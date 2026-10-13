@@ -17,7 +17,11 @@ def _positive_int(value: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run the deterministic BlackStart Phase 1 plant.")
+    parser = argparse.ArgumentParser(
+        description="Run the deterministic BlackStart Phase 1 plant.",
+        epilog="Rows show interval end time, end temperatures, and equipment observations "
+        "used over the preceding interval.",
+    )
     duration = parser.add_mutually_exclusive_group()
     duration.add_argument("--steps", type=_positive_int, default=240)
     duration.add_argument("--duration-s", type=float, help="positive integer multiple of --dt-s")
@@ -76,20 +80,27 @@ def main() -> None:
         "supply_c  return_c  requested_kw  cooling_kw"
     )
     for index, sample in enumerate(samples, start=1):
-        inputs, state = sample.inputs, sample.state
+        transition = sample.transition
+        inputs, observations, state = (
+            transition.inputs,
+            transition.observations,
+            transition.next_state,
+        )
         changed = (
-            args.scenario == "acceptance" and index > 1 and inputs != samples[index - 2].inputs
+            args.scenario == "acceptance"
+            and index > 1
+            and inputs != samples[index - 2].transition.inputs
         )
         if index == 1 or changed or index % args.print_every == 0 or index == len(samples):
             print(
-                f"{sample.sim_time_s:6.1f}  {inputs.heat_load_w / 1_000:7.1f}  "
+                f"{sample.end_time_s:6.1f}  {inputs.heat_load_w / 1_000:7.1f}  "
                 f"{inputs.pump_command.value:6.3f}  {inputs.chiller_command.value:9.3f}  "
-                f"{state.pump.water_flow_kg_s:9.3f}  {state.pump.head_m:6.2f}  "
-                f"{state.pump.differential_pressure_pa / 1_000:6.2f}  "
+                f"{observations.pump.water_flow_kg_s:9.3f}  {observations.pump.head_m:6.2f}  "
+                f"{observations.pump.differential_pressure_pa / 1_000:6.2f}  "
                 f"{state.supply_temperature_k - 273.15:8.3f}  "
                 f"{state.return_temperature_k - 273.15:8.3f}  "
-                f"{state.chiller.requested_cooling_power_w / 1_000:12.3f}  "
-                f"{state.chiller.cooling_power_w / 1_000:10.3f}"
+                f"{observations.chiller.requested_cooling_power_w / 1_000:12.3f}  "
+                f"{observations.chiller.cooling_power_w / 1_000:10.3f}"
             )
 
 

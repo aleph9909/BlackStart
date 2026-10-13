@@ -21,7 +21,10 @@ Permanent engineering instructions for contributors and coding agents working on
 - Control logic is separate from plant physics.
 - The Phase 0 controller produces a normalized command in `[0.0, 1.0]` and additionally respects its configured hard minimum and maximum.
 - Pump speed and chiller capacity are separate typed physical inputs.
-- Equipment observations and thermal inventory temperatures remain distinct.
+- `PlantState` holds only instantaneous supply/return temperatures. Interval equipment observations live separately in `StepResult`.
+- Simulation samples explicitly identify interval start/end times; observation calculations use the previous state.
+- Hydraulic system resistance/fluid properties belong to `HydraulicLoopConfig`, not intrinsic `PumpConfig`.
+- The chiller leaving-temperature envelope limits active cooling and is not a plant-wide state-validity rule. Already-colder inlet water passes without invented heating.
 - Euler steps must satisfy the documented flow-dependent passive-mixing bound.
 - Commanded state and observed process state are distinct.
 - No protocol, telemetry pipeline, digital twin, AI authority, or frontend capability may be claimed until it exists in source and tests.

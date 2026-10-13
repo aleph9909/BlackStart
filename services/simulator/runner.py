@@ -90,6 +90,8 @@ def run_simulation(
                 inputs.pump_command,
                 ChillerCommand(controller.command(state.supply_temperature_k - 273.15).value),
             )
-        state = physical_plant.step(state, inputs, simulation_clock.step_s)
-        samples.append(SimulationSample(simulation_clock.advance(), inputs, state))
+        start_time_s = simulation_clock.now_s
+        transition = physical_plant.step(state, inputs, simulation_clock.step_s)
+        state = transition.next_state
+        samples.append(SimulationSample(start_time_s, simulation_clock.advance(), transition))
     return tuple(samples)

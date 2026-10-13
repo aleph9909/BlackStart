@@ -16,12 +16,24 @@ and an explicit supported numerical range while remaining small and understandab
 
 Use separate `PumpCommand` and `ChillerCommand` inside `PlantInputs`, with external load
 and all physical quantities in SI. Solve a quadratic centrifugal-pump/system-curve
-intersection in `physics/pump.py`. Calculate requested and flow/temperature-limited
+intersection in `physics/pump.py`. Keep intrinsic curve parameters in `PumpConfig`
+and system resistance/fluid properties in separate `HydraulicLoopConfig`, composed
+by `PlantConfig`. Calculate requested and flow/temperature-limited
 ideal evaporator cooling separately in `physics/chiller.py`. Preserve the two perfectly
 mixed inventories and explicit Euler energy balances in `physics/chilled_water.py`.
 
-Reject timesteps beyond the non-oscillatory passive-mixing bound and initial temperatures
-below the ideal evaporator envelope. Use flow-based sensible-heat limits rather than
+Return `StepResult(previous_state, inputs, observations, next_state)`. Dynamic
+`PlantState` contains only supply/return temperatures at an instant. Separate
+`EquipmentObservations` contains `PumpObservation` and `ChillerObservation` calculated
+from the previous state for the interval. `SimulationSample` stores explicit start/end
+times and that transition; inputs/observations apply to `[start_time_s, end_time_s)`,
+with the previous state at the start and next state at the end.
+
+Reject timesteps beyond the non-oscillatory passive-mixing bound. Do not borrow the
+chiller minimum as a whole-plant state-validity bound. Colder entering water receives
+zero active cooling and passes unchanged; heating it to the envelope would introduce
+an external energy term and violate the current cooling-only model. Use flow-based
+sensible-heat limits rather than
 clamping temperature telemetry. Observe both requested and actual cooling and distinguish
 evaporator leaving-stream temperature from the mixed supply inventory.
 
@@ -38,11 +50,14 @@ optional chiller-only demo adapter outside physics. Add no new runtime dependenc
 - Clamping node temperatures destroys the stated discrete energy balance.
 - Adaptive substepping would obscure the supported explicit fixed-step contract.
 - Implementing startup interlocks now would mix Phase 1 equipment physics with Phase 2.
+- Mixing interval equipment values into end-of-step state would leave telemetry timing ambiguous.
+- Owning system resistance in pump configuration would misclassify future hydraulic changes.
+- Forcing already-cold outlet water up to the chiller minimum would invent unmodeled heat.
 
 ## Consequences
 
-The physical API intentionally changes from Phase 0; all executable consumers and tests
-are migrated together. Pump head and evaporator limits are illustrative engineering
+The physical API intentionally changes from Phase 0 and the initial mixed-state Phase 1 API;
+all executable consumers and tests are migrated together. Pump head and evaporator limits are illustrative engineering
 assumptions, not fitted equipment performance. Zero flow stops active cooling through
 absence of transported heat. Equipment responds instantaneously; only inventories
 carry thermal memory. Timesteps must satisfy the actual flow-dependent bound.

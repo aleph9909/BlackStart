@@ -22,7 +22,11 @@ stored energy J, time s. CLI °C = K − 273.15; kW = W/1000; kPa = Pa/1000.
 ## Pump operating point
 
 `u_p` is normalized rotational speed, independent of chiller command. Define volume flow
-`q`, full-speed shutoff head `H_0`, pump-curve coefficient `a`, and system resistance `R`:
+`q`, full-speed shutoff head `H_0`, pump-curve coefficient `a`, and system resistance `R`.
+`PumpConfig` owns `H_0` and `a`; separate `HydraulicLoopConfig` owns `R`, water density
+and gravity. `PlantConfig` composes them; the operating-point method explicitly takes
+the hydraulic configuration alongside speed. A system-resistance change does not mutate
+the intrinsic pump curve:
 
 ```text
 H_p(q, u_p) = H_0 * u_p² - a * q²
@@ -49,7 +53,8 @@ No shaft/electrical power or hydraulic heat is calculated.
 ## Independent chiller evaporator
 
 `u_c` requests a fraction of rated thermal capacity `Q_rated`; it never commands pump speed.
-At current return temperature, define the usable evaporator drop and actual heat removal:
+At the previous state's return temperature, define the usable evaporator drop and
+actual heat removal:
 
 ```text
 Q_request = u_c * Q_rated
@@ -63,10 +68,25 @@ stream exists. The request remains observable even when actual cooling is limite
 Zero chiller command produces zero active cooling at every flow.
 
 The illustrative maximum drop is an effective heat-transfer envelope. `T_min` is an
-ideal evaporator lower leaving-temperature envelope, which can be interpreted as a
-4 °C effective cold-side reservoir. It is not a thermostat target, simulated compressor
+ideal 4 °C lower leaving-temperature envelope for active cooling. It is not a thermostat
+target, simulated compressor
 trip, flow permissive or PLC freeze-protection interlock. Real equipment limits and
 protection must be modeled separately in later controls/equipment work.
+
+The cooling-only chiller does not heat water already below `T_min`. For a colder inlet,
+`usable_drop = 0`, actual cooling is zero, and the outlet equals the inlet. Thus:
+
+```text
+min(T_r, T_min) <= T_evaporator_out <= T_r
+T_r >= T_min  =>  T_evaporator_out >= T_min
+T_r < T_min   =>  Q_cooling = 0, T_evaporator_out = T_r
+```
+
+An unconditional outlet floor would require either rejecting cold water or supplying
+unmodeled heat. Neither is implemented. `T_min` is not a global validity bound for
+supply/return inventories; their domain requires positive finite K independently of
+chiller configuration. No new supported-temperature restriction is introduced. This
+mathematical domain does not validate constant-property liquid water at extreme temperatures.
 
 The evaporator stream relation is the standard sensible-heat relationship
 `Q = m_dot*c_p*Delta_T`. [EnergyPlus's chiller engineering reference](https://energyplus.readthedocs.io/en/v26.2.0/guides/engineering-reference/14.3-chillers.html)
@@ -135,17 +155,34 @@ are always rejected. No adaptive substeps or hidden telemetry clamps are applied
 
 The same bound ensures both `m_dot*dt/M_s` and `m_dot*dt/M_r` are at most one. Return's
 update is a convex mixture of old node temperatures plus nonnegative load. Supply's
-update is a convex mixture of its old temperature and the evaporator outlet, which is
-bounded below by `T_min`. Thus supported initial node temperatures at/above `T_min` stay
-at/above it in the model, without clamping temperatures and losing energy. Unsupported
-initial states below the envelope are rejected. Finite domain observations reject
-non-finite results rather than inventing telemetry.
+update is a convex mixture of its old temperature and the evaporator outlet. If both
+initial inventories are at/above `T_min`, this preserves that lower value without
+clamping temperature telemetry. More generally the lower bound is the minimum of
+`T_s_initial`, `T_r_initial` and `T_min`; already-colder initial water is accepted and
+is not artificially heated to the equipment envelope. The balances still conserve
+energy. Non-finite domain observations are rejected rather than invented.
 
 The bound is a monotonicity safeguard, not an accuracy guarantee for stiff forcing or
 arbitrary parameters. Use smaller steps and convergence checks. Tests compare passive
 mixing against `D(t) = D(0)*exp(-lambda*t)` and verify errors decrease with smaller steps.
-Samples report end temperatures and the algebraic values used during that interval;
-the next interval recomputes equipment values from the new thermal state.
+
+## State transition and observation timing
+
+`PlantState` stores only the two inventory temperatures at an instant. `step` computes
+`EquipmentObservations` from that previous state and interval inputs, then integrates
+using those exact flow/cooling values. It returns:
+
+```text
+StepResult(previous_state, inputs, observations, next_state)
+SimulationSample(start_time_s, end_time_s, transition)
+```
+
+Inputs and algebraic observations describe `[start_time_s, end_time_s)`. Previous state
+is at the start; next state is at the end. Evaporator outlet temperature is computed
+from previous return temperature, not next return temperature. No equipment values
+are embedded in dynamic state. The CLI displays interval end time, resulting temperatures
+and the interval equipment observations. The next interval recomputes observations.
+Physics does not own or read a clock; the runner attaches both simulation timestamps.
 
 ## Default parameters and rationale
 

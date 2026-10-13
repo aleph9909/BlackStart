@@ -9,9 +9,10 @@ fault injection, digital twins, and constrained AI operations.
 Today it runs a deterministic simplified chilled-water plant with:
 
 - independent typed pump speed and chiller capacity commands;
-- a centrifugal pump operating point from quadratic pump and system curves;
+- a centrifugal pump operating point from separately configured pump and hydraulic-loop curves;
 - a flow- and temperature-limited ideal chiller evaporator;
-- two well-mixed water inventories with thermal inertia and explicit energy balances;
+- temperature-only dynamic state for two well-mixed water inventories with thermal inertia;
+- separate interval equipment observations and explicit before/after transitions;
 - a fixed-step simulation clock, CLI experiments, and an acceptance scenario;
 - the retained Phase 0 proportional controller as an optional chiller-only demo;
 - conservation, directionality, determinism, equipment, numerical-boundary, and CLI tests;
@@ -43,7 +44,9 @@ An excessive timestep is rejected with the current pump-flow-dependent mixing li
 
 The CLI displays simulated time, load, both commands, flow, pump head and differential
 pressure, supply/return temperatures, requested cooling, and actual cooling. All physics
-uses SI (K, W, J, kg, m, s, Pa); the CLI converts to °C, kW, and kPa.
+uses SI (K, W, J, kg, m, s, Pa); the CLI converts to °C, kW, and kPa. Each row describes
+the interval that just ended: `time_s` is its end, temperatures are the resulting state
+at that instant, and equipment values are observations used during the interval.
 
 Optional retained proportional-control demo:
 
@@ -74,10 +77,17 @@ At the default initial 9 °C supply / 13 °C return, return temperature rises fr
 from 9.828 °C at 120 s to 8.555 °C at 180 s. The final pump change raises flow from
 16 to 20 kg/s without changing the 450 kW cooling request.
 
-Samples are timestamped at interval end: a change at 60 s first appears at 61 s for
-a 1 s step. Changes off the step grid apply at the next step start; no interpolation
+`SimulationSample(start_time_s, end_time_s, transition)` explicitly identifies each
+interval `[start_time_s, end_time_s)`. Its `StepResult` contains `previous_state`, `inputs`,
+`observations`, and `next_state`. Only supply/return temperatures belong to `PlantState`;
+the evaporator outlet derives from the previous return temperature. A change at 60 s
+first appears in the CLI row ending at 61 s for a 1 s step. Changes off the step grid apply at the next step start; no interpolation
 or hidden integration substeps occur. Input-change rows print even between periodic rows.
 The scenario cannot be combined with `--demo-proportional`.
+
+The 4 °C chiller minimum limits active cooling, not the validity of every plant
+temperature. Colder inlet water receives zero active cooling and passes unchanged,
+preserving energy. No global 4 °C state rejection or heating clamp exists.
 
 ## Quality gates
 
@@ -106,8 +116,8 @@ docs/
     ADR-0001-phase-0-boundaries.md
     ADR-0002-independent-physical-plant.md
 packages/
-  domain/           # typed SI inputs, state, and clock
-  physics/          # pump.py, chiller.py, chilled_water.py
+  domain/           # typed SI inputs, state, observations, transitions, and clock
+  physics/          # pump.py, hydraulic_loop.py, chiller.py, chilled_water.py
   control/          # retained proportional demo
 services/simulator/ # runner.py, scenarios.py, __main__.py
 tests/unit/

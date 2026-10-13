@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 def require_finite(name: str, value: float) -> None:
@@ -60,7 +60,7 @@ class PlantInputs:
 
 
 @dataclass(frozen=True)
-class PumpState:
+class PumpObservation:
     """Quasi-steady operating point; head is differential head, not static pressure."""
 
     volume_flow_m3_s: float = 0.0
@@ -74,7 +74,7 @@ class PumpState:
 
 
 @dataclass(frozen=True)
-class ChillerState:
+class ChillerObservation:
     """Requested/actual cooling and instantaneous outlet before supply mixing."""
 
     requested_cooling_power_w: float = 0.0
@@ -92,12 +92,10 @@ class ChillerState:
 
 @dataclass(frozen=True)
 class PlantState:
-    """Two well-mixed inventories in kelvin, plus algebraic equipment observations."""
+    """Dynamic temperatures of the two inventories at a single simulation instant."""
 
     supply_temperature_k: float
     return_temperature_k: float
-    pump: PumpState = field(default_factory=PumpState)
-    chiller: ChillerState = field(default_factory=ChillerState)
 
     def __post_init__(self) -> None:
         require_positive("supply_temperature_k", self.supply_temperature_k)
@@ -105,12 +103,33 @@ class PlantState:
 
 
 @dataclass(frozen=True)
-class SimulationSample:
-    """End-of-step temperatures and equipment/input values used over that interval."""
+class EquipmentObservations:
+    """Algebraic equipment behavior used during one integration interval."""
 
-    sim_time_s: float
+    pump: PumpObservation
+    chiller: ChillerObservation
+
+
+@dataclass(frozen=True)
+class StepResult:
+    """Physical transition; observations derive from previous_state and interval inputs."""
+
+    previous_state: PlantState
     inputs: PlantInputs
-    state: PlantState
+    observations: EquipmentObservations
+    next_state: PlantState
+
+
+@dataclass(frozen=True)
+class SimulationSample:
+    """Transition over [start_time_s, end_time_s), with next_state at end_time_s."""
+
+    start_time_s: float
+    end_time_s: float
+    transition: StepResult
 
     def __post_init__(self) -> None:
-        require_non_negative("sim_time_s", self.sim_time_s)
+        require_non_negative("start_time_s", self.start_time_s)
+        require_non_negative("end_time_s", self.end_time_s)
+        if self.end_time_s <= self.start_time_s:
+            raise ValueError("end_time_s must be greater than start_time_s")
