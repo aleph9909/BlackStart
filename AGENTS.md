@@ -36,6 +36,8 @@ Permanent engineering instructions for contributors and coding agents working on
   do not reintroduce a same-scan manual speed-loss authority gap.
 - Control state, mode, operator intent and physical commands are separate immutable types.
 - Control sample time equals simulation dt; timers use simulated seconds, never wall time.
+- Shutdown sequencing owns real pump speed through chiller shutdown and pump rundown;
+  revalidate retained command flow and preserve hard interlocks during STOPPING.
 - Chiller trips latch; STOP/reset and a subsequent START are required for recovery.
 - Alarm annunciation is separate from immediate safety authority.
 

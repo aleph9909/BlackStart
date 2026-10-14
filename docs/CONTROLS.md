@@ -4,6 +4,8 @@
 
 `python -m services.simulator --scenario controls` runs the complete 1230 s acceptance
 scenario by default. `--steps` and `--duration-s` can explicitly shorten or extend it.
+Explicit `--heat-load-kw`, `--pump-command` and `--chiller-command` are rejected with
+`--scenario controls`, because this scenario owns its scripted load/control inputs.
 The constant, acceptance, and proportional demonstrations retain the Phase 1 runner.
 No protocols, external runtime dependencies, frontend, or fault framework are added.
 
@@ -54,13 +56,15 @@ is therefore distinct from the final physical command and its owner.
 ## Equipment and supervisory sequence
 
 P-101 and CH-01 each carry `EquipmentStatus(state, elapsed_s)`:
-OFF → STARTING → RUNNING → STOPPING → OFF. FAULTED is latched. OFF never skips STARTING,
+OFF → STARTING → RUNNING → STOPPING → OFF. The reusable machine also supports latched
+FAULTED. CH-01 has an implemented hard-trip path; P-101 has no modeled trip source.
+Pump faults remain future equipment/fault work. OFF never skips STARTING,
 even with zero configured delay. STARTING cancellation enters STOPPING. Restart requests
 during STOPPING must wait for OFF, then begin STARTING again.
 
 | Equipment | Start delay | Stop delay | Physical action |
 |---|---:|---:|---|
-| P-101 | 3 s | 5 s | Selected speed during STARTING, RUNNING and STOPPING; zero in OFF/FAULTED |
+| P-101 | 3 s | 5 s | AUTO/MANUAL speed in normal operation; SEQUENCE holds rundown speed; zero in OFF/FAULTED |
 | CH-01 | 5 s | 3 s | Capacity only in RUNNING with run intent and all hard permissives |
 
 These are control timers, not motor acceleration or compressor thermodynamics.
@@ -72,13 +76,16 @@ loss of required pump/flow conditions for the chiller.
 START requests the pump. After its startup delay and previous-interval flow proof,
 the chiller may enter STARTING; after its delay, the chiller receives PID or manual
 capacity authority. STOP removes capacity immediately, completes chiller STOPPING,
-then enters pump STOPPING/rundown. The pump remains requested through chiller shutdown.
+then enters pump STOPPING/rundown. The pump remains requested through chiller shutdown. Sequencing takes actual pump-speed
+authority on STOP, holds it through chiller shutdown and pump STOPPING, and reports
+`pump_owner="SEQUENCE"`. The command remains held even if a later START or mode change
+arrives before STOPPING completes.
 `pump_run_requested` and `chiller_run_requested` expose these derived requests; their
 false values mean stop is requested. The original operator request remains visible too.
 
 ## Permissives and interlocks
 
-| Signal | Start permissive | Running/starting interlock |
+| Signal | Start permissive | STARTING/RUNNING/STOPPING interlock |
 |---|---|---|
 | Pump control state is RUNNING | `pump_running` | `pump_unavailable` if lost |
 | Previous interval flow and this interval's resolved pump flow ≥ 5 kg/s | `minimum_flow` | `loss_of_flow` if lost |
@@ -91,7 +98,7 @@ resolved current command's flow closes the same-scan gap when MANUAL sets pump s
 zero or below minimum while previous flow is still healthy. Previous interval proof
 prevents the chiller starting before circulation has actually been applied.
 
-Loss of required conditions in STARTING or RUNNING immediately latches CH-01 FAULTED
+Loss of required conditions in STARTING, RUNNING or STOPPING immediately latches CH-01 FAULTED
 and emits zero capacity in that interval. Hard trips outrank reset, mode, PID, operator
 intent and sequencing. A latched fault rejects START even if flow returns. STOP with
 `reset=True` clears the chiller fault; a subsequent START restarts the sequence.
@@ -109,6 +116,23 @@ operating states and safety gates final chiller capacity. `pump_owner` and
 `chiller_owner` expose AUTO, MANUAL, SEQUENCE or INTERLOCK. A stopped plant cannot be
 energized merely by a nonzero manual capacity request. There is no pump-pressure PID,
 remote pressure sensor, multi-equipment staging or external actuation path.
+
+### Shutdown command retention and fallback
+
+`PlantControlState.last_pump_command` records the final applied command each scan.
+When sequencing owns rundown, it resolves that stored command through the existing pump
+model. If resolved flow meets `minimum_flow_kg_s` (5 kg/s by default), the same command
+is held. Otherwise it selects configured `auto_pump` (0.8 by default) as the shutdown
+fallback. The controlled runner validates the timestep at this fallback speed even
+for entirely MANUAL schedules, before advancing control or clock.
+
+The fallback is still subject to current flow resolution and previous-interval proof;
+it never fabricates circulation. If either proof fails while CH-01 is STARTING, RUNNING
+or STOPPING, or the pump is unavailable, hard trip behavior still applies. A fallback
+configuration that cannot supply required flow cannot establish a permissive. A normal
+STOP carrying `manual_pump=0` therefore retains safe circulation; genuinely unavailable
+circulation still trips. Once chiller shutdown and pump rundown finish, the final
+pump command is zero. Normal operating MANUAL speed loss with `run=True` still trips.
 
 ## Alarm semantics
 
@@ -182,8 +206,12 @@ setpoint response, 300→400 kW disturbance/recovery, overload saturation, physi
 limits, anti-windup, deterministic replay and 0.25/0.5/1/2 s sample periods. Unit tests
 also cover P/I/D, reset, bounds, direction, tracking, numerical/configuration validation,
 equipment transitions/timers, permissives, MANUAL safety, reset latch and alarms. Integration
-checks cover the complete sequence, sample timing, mode transfer and CLI. All 186 Phase 1
-checks remain in place; Phase 1 physics source and domain models are unchanged.
+checks cover the complete sequence, sample timing, mode transfer and CLI. Dedicated
+shutdown regressions cover atomic STOP plus zero MANUAL pump request,
+nonzero MANUAL and AUTO STOP, held command ownership throughout rundown, unsafe retained
+command fallback, actual flow/pump-proof loss during STOPPING and restart/mode changes.
+A physical-model MANUAL shutdown demonstration and CLI input-conflict cases are tested.
+All 186 Phase 1 checks remain in place; Phase 1 physics source and domain models are unchanged.
 
 Equipment coefficients, tuning and delays are illustrative. Pump proof comes from the
 simulated algebraic flow, not a sensor or motor contact. There are no OEM lockouts,

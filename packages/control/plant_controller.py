@@ -62,6 +62,18 @@ class PlantController:
             dt_s=dt_s,
         )
         selected_pump = cfg.auto_pump if request.mode == ControlMode.AUTO else request.manual_pump
+        sequence_owns_pump = (
+            not request.run or state.chiller.state == ES.STOPPING or pump.state == ES.STOPPING
+        )
+        if sequence_owns_pump:
+            # Hold actual circulation through chiller shutdown and pump rundown.
+            # Revalidate against current hydraulics; a stored command is not proof.
+            retained_flow = self.flow_for_command(state.last_pump_command)
+            selected_pump = (
+                state.last_pump_command
+                if retained_flow.water_flow_kg_s >= cfg.minimum_flow_kg_s
+                else cfg.auto_pump
+            )
         pump_command = (
             selected_pump
             if pump.state in (ES.STARTING, ES.RUNNING, ES.STOPPING)
@@ -71,7 +83,7 @@ class PlantController:
         flow_proven = previous_flow.water_flow_kg_s >= cfg.minimum_flow_kg_s and (
             current_flow.water_flow_kg_s >= cfg.minimum_flow_kg_s
         )
-        operating = state.chiller.state in (ES.STARTING, ES.RUNNING)
+        operating = state.chiller.state in (ES.STARTING, ES.RUNNING, ES.STOPPING)
         interlocks = ChillerInterlocks(
             loss_of_flow=operating and not flow_proven,
             pump_unavailable=operating and pump.state != ES.RUNNING,
@@ -146,6 +158,7 @@ class PlantController:
             chiller=chiller,
             pid=pid_state,
             mode=request.mode,
+            last_pump_command=pump_command,
             last_chiller_command=chiller_command,
             high_alarm=high,
             low_alarm=low,
@@ -159,7 +172,9 @@ class PlantController:
             permissives,
             interlocks,
             pid,
-            request.mode.value if pump_command.value and request.run else "SEQUENCE",
+            "SEQUENCE"
+            if sequence_owns_pump or pump.state not in (ES.STARTING, ES.RUNNING, ES.STOPPING)
+            else request.mode.value,
             owner,
             pump_run,
             request.run,

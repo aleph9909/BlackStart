@@ -19,6 +19,8 @@ on measurement and conditional-integration anti-windup; see [CONTROLS.md](../CON
 for equations, tuning, transfer behavior and exact timing.
 
 Use OFF/STARTING/RUNNING/STOPPING/FAULTED equipment states and simulated-second timers.
+The reusable machine supports FAULTED; CH-01 has a hard-trip source, while P-101 has no
+modeled trip source. Pump faults remain future equipment/fault work.
 Start pump, prove flow, start chiller, then grant normal capacity authority. STOP removes
 capacity immediately before completing chiller and pump shutdown. AUTO selects fixed
 pump speed and PID capacity; MANUAL selects typed operator fractions, with PID tracking
@@ -29,7 +31,16 @@ RUNNING, minimum flow and no active hard trip. Minimum flow checks both the prev
 physical interval and the resolved current pump command through the injected Phase 1
 operating-point method. This avoids a same-scan gap on MANUAL speed reduction without
 inventing sensors or copying hydraulic equations. Loss of pump/flow during chiller
-STARTING/RUNNING latches FAULTED immediately; STOP/reset followed by START is required.
+STARTING/RUNNING/STOPPING latches FAULTED immediately; STOP/reset followed by START is required.
+
+Orderly shutdown temporarily transfers actual pump command ownership to SEQUENCE,
+through chiller shutdown and pump rundown. Store `last_pump_command` in immutable control
+state and revalidate its current resolved flow before retention. If below minimum,
+select configured AUTO pump speed as the fallback; retain all previous/current-flow
+hard checks. A STOP request containing a zero MANUAL pump command must not create a
+spurious loss-of-flow trip. Genuine lost circulation in STOPPING still latches FAULTED.
+Later START/mode changes cannot steal rundown authority before STOPPING completes.
+The runner prevalidates fallback-speed timestep bounds even for MANUAL-only schedules.
 
 **No control path may energize the chiller unless all hard permissives are satisfied.**
 **MANUAL ownership cannot bypass hard interlocks.** These are executable invariants,

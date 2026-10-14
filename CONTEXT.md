@@ -46,7 +46,9 @@ and external output tracking. CHWS error is PV−SP; positive error requests mor
 Default Kp=0.3, Ki=0.003, Kd=0, bias=0.6, bounds=[0,1], SP=280.15 K.
 AUTO pump speed is fixed at 0.8; no pressure network or pump PID is invented.
 
-Separate pump/chiller state machines visit OFF, STARTING, RUNNING, STOPPING and FAULTED.
+The reusable equipment machine supports OFF, STARTING, RUNNING, STOPPING and FAULTED.
+CH-01 has an implemented trip path; P-101 has no modeled trip source. Pump faults are
+deferred to future equipment/fault work.
 Pump start/stop timers are 3/5 s; chiller timers are 5/3 s. START starts pump, proves
 running/flow, starts chiller and grants PID/manual authority. STOP immediately removes
 capacity, then completes chiller shutdown before pump rundown. Trips latch the chiller
@@ -57,8 +59,17 @@ pump/PID commands; MANUAL chooses typed operator commands. Both pass the same se
 and hard safety gate. Chiller permissives individually expose pump RUNNING, flow proof
 and no hard trip. Flow proof checks both preceding physical flow and the existing
 algebraic pump model at the selected current command. Flow loss or pump unavailable
-during chiller STARTING/RUNNING trips immediately, including same-scan manual speed loss.
+during chiller STARTING/RUNNING/STOPPING trips immediately, including same-scan manual speed loss.
 MANUAL never bypasses hard interlocks. No external hard-fault input or fault framework exists.
+
+During orderly STOP, sequencing owns the actual pump speed through chiller shutdown
+and pump rundown, even when the same MANUAL request sets pump speed to zero. Control
+state retains the last applied pump command; the existing pump resolver must establish
+minimum flow before holding it. Otherwise the configured AUTO command is used as fallback,
+subject to the same hard flow proof. `pump_owner="SEQUENCE"` reports this real ownership.
+Genuine flow loss during STOPPING still trips. The runner prevalidates the fallback's
+numerical timestep bound, including for all-MANUAL schedules. Controls CLI scenarios
+reject explicit fixed-input load/pump/chiller flags rather than ignoring them.
 
 CHWS_HIGH (>12 °C) and CHWS_LOW (<5 °C) have 0.5 K hysteresis and 5 s qualification;
 they are advisory. LOSS_OF_FLOW and CHILLER_TRIPPED announce immediate safety conditions.
@@ -80,9 +91,11 @@ near 7 °C, trips at 800 s when MANUAL commands zero pump speed, resets at 810 s
 restarts at 820 s, recovers near 7 °C, stops at 1200 s and is OFF at 1209 s.
 CLI time is interval end; an event at 800 s appears in the 801 s row.
 
-249 tests retain all 186 Phase 1 checks and add 63 controls/PID/scenario/CLI cases.
+271 tests retain all 186 Phase 1 checks and add 85 controls/PID/scenario/CLI cases.
 Tests cover fixed-pump PID dynamics, overload, saturation recovery, 0.25/0.5/1/2 s samples,
 state transitions, mode transfer, hard authority, alarms, reset, determinism and timing.
+Shutdown regressions prove held pump authority, atomic MANUAL zero-command STOP,
+AUTO/nonzero-MANUAL STOP, fallback validation and actual circulation loss during rundown.
 Ruff, strict mypy and pytest are required quality gates.
 
 ## Known limitations and next task

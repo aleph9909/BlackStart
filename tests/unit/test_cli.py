@@ -96,3 +96,27 @@ def test_cli_prints_script_changes_but_respects_sampling_for_demo_controller(
     )
     times = [float(line.split()[0]) for line in result.stdout.splitlines()[1:]]
     assert times == expected_times
+
+
+@pytest.mark.parametrize(
+    "flag,value",
+    [
+        ("--heat-load-kw", "300"),
+        ("--pump-command", "0.8"),
+        ("--chiller-command", "0.6"),
+        ("--heat-load-kw", "400"),
+        ("--pump-command", "0"),
+        ("--chiller-command", "1"),
+    ],
+)
+def test_controls_scenario_rejects_explicit_ignored_inputs(flag: str, value: str) -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "services.simulator", "--scenario", "controls", f"{flag}={value}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "controls scenario owns its scripted load/control inputs" in result.stderr
+    assert flag in result.stderr
+    assert "Traceback" not in result.stderr

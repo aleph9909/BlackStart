@@ -95,6 +95,7 @@ class PlantControlState:
     chiller: EquipmentStatus = field(default_factory=EquipmentStatus)
     pid: PIDState = field(default_factory=PIDState)
     mode: ControlMode = ControlMode.AUTO
+    last_pump_command: PumpCommand = field(default_factory=lambda: PumpCommand(0))
     last_chiller_command: ChillerCommand = field(default_factory=lambda: ChillerCommand(0))
     high_alarm: AlarmState = field(default_factory=lambda: AlarmState("CHWS_HIGH"))
     low_alarm: AlarmState = field(default_factory=lambda: AlarmState("CHWS_LOW"))

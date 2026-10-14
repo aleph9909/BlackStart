@@ -3,11 +3,12 @@
 ## Phase 2 status
 
 No fault-injection subsystem exists. The control layer detects actual modeled flow loss
-and pump unavailability while the chiller is STARTING/RUNNING, immediately removes
+and pump unavailability while the chiller is STARTING/RUNNING/STOPPING, immediately removes
 capacity and latches the chiller FAULTED. The acceptance scenario produces flow loss
 through a legitimate MANUAL zero-pump command; it does not fabricate telemetry or
 motor faults. Restored flow alone cannot restart the chiller: STOP/reset and START
-are required. Temperature high/low alarms are advisory abnormal process observations.
+are required. Temperature high/low alarms are advisory abnormal process observations. The generic equipment machine supports
+FAULTED, but P-101 has no implemented trip source; pump faults remain future work.
 
 Equipment fault inputs, sensor failures, communications failures and a configurable
 fault laboratory remain future work. Physical boundary tests and deterministic operator

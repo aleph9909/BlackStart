@@ -27,9 +27,9 @@ def build_parser() -> argparse.ArgumentParser:
     duration.add_argument("--steps", type=_positive_int, default=None)
     duration.add_argument("--duration-s", type=float, help="positive integer multiple of --dt-s")
     parser.add_argument("--dt-s", type=float, default=1.0)
-    parser.add_argument("--heat-load-kw", type=float, default=300.0)
-    parser.add_argument("--pump-command", type=float, default=0.8)
-    parser.add_argument("--chiller-command", type=float, default=0.6)
+    parser.add_argument("--heat-load-kw", type=float, help="fixed-input load (default: 300)")
+    parser.add_argument("--pump-command", type=float, help="fixed-input pump speed (default: 0.8)")
+    parser.add_argument("--chiller-command", type=float, help="fixed-input capacity (default: 0.6)")
     parser.add_argument(
         "--scenario",
         choices=("constant", "acceptance", "controls"),
@@ -49,6 +49,21 @@ def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
     try:
+        if args.scenario == "controls":
+            incompatible = [
+                flag
+                for flag, value in (
+                    ("--heat-load-kw", args.heat_load_kw),
+                    ("--pump-command", args.pump_command),
+                    ("--chiller-command", args.chiller_command),
+                )
+                if value is not None
+            ]
+            if incompatible:
+                raise ValueError(
+                    "controls scenario owns its scripted load/control inputs; incompatible: "
+                    + ", ".join(incompatible)
+                )
         steps = (
             args.steps if args.steps is not None else (1230 if args.scenario == "controls" else 240)
         )
@@ -69,9 +84,11 @@ def main() -> None:
         config = SimulationConfig(
             steps=steps,
             dt_s=args.dt_s,
-            heat_load_w=args.heat_load_kw * 1_000.0,
-            pump_command=PumpCommand(args.pump_command),
-            chiller_command=ChillerCommand(args.chiller_command),
+            heat_load_w=(300.0 if args.heat_load_kw is None else args.heat_load_kw) * 1_000.0,
+            pump_command=PumpCommand(0.8 if args.pump_command is None else args.pump_command),
+            chiller_command=ChillerCommand(
+                0.6 if args.chiller_command is None else args.chiller_command
+            ),
         )
         if args.scenario == "controls":
             controlled = run_controlled_simulation(config)

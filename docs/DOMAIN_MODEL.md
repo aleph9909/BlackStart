@@ -84,7 +84,7 @@ frozen; enums distinguish modes and equipment operating states.
 | `ChillerPermissives` | Individual pump-running, minimum-flow and no-trip proof plus derived aggregate |
 | `ChillerInterlocks` | Loss-of-flow and pump-unavailable operating trips |
 | `AlarmState` | Identity, condition, active, pending qualification time |
-| `PlantControlState` | Pump/chiller statuses, PID memory, mode, last physical chiller command, alarms |
+| `PlantControlState` | Pump/chiller statuses, PID memory, mode, last applied physical pump/chiller commands, alarms |
 | `PlantControlOutput` | Updated state, intent, final physical inputs, gates, PID, owners, derived equipment requests |
 | `ControlChange` | Elapsed scenario time, control request and external W load |
 | `ControlledSample` | Original timestamped physical sample plus its interval-start control output |
@@ -93,3 +93,10 @@ A false equipment run request means stop requested. `plant_state` is a derived s
 status; it is not added to physical state. The original `run_simulation` and all Phase 1
 domain types remain unchanged. PID/flow proof use start-of-interval quantities; physical
 resulting temperatures are at interval end. Exact timing and boundaries: CONTROLS.md.
+
+`last_pump_command` records each final physical pump input. During shutdown SEQUENCE
+revalidates and holds it, falling back to configured AUTO speed if it cannot meet
+minimum flow. Owners reflect actual command selection; the current MANUAL request
+cannot override rundown. Both stored-command/fallback flow and previous interval flow
+remain subject to the hard gate. The reusable equipment state enum supports FAULTED;
+only CH-01 currently has a modeled trip source. P-101 fault sources are deferred.

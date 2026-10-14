@@ -93,7 +93,9 @@ flowchart TD
 plant_controller}.py` and the existing plant. `PlantController` receives the Phase 1 pump
 operating-point resolver as an injected callable; control does not import physics.
 Domain/physics keep their original interfaces. The controller alone selects final
-commands after state sequencing, mode selection and hard safety. The PID cannot write
+commands after state sequencing, mode selection and hard safety. During orderly shutdown,
+SEQUENCE holds the last flow-valid physical pump command through chiller/pump rundown,
+with the configured AUTO command as fallback; genuine flow loss still trips in STOPPING. The PID cannot write
 an actuator independently. Alarms observe conditions; they do not substitute for interlocks.
 
 At scan start, read physical temperatures and preceding interval flow; sequence equipment,

@@ -82,12 +82,16 @@ def run_controlled_simulation(
         raise ValueError("control schedule times must be strictly increasing")
     physical_plant = plant or ChilledWaterPlant()
     # Validate every possible pump speed before advancing controls/clock.
-    for change in changes:
-        pump = (
+    pump_commands = [controls.auto_pump]  # May be used as the shutdown fallback in either mode.
+    pump_commands.extend(
+        (
             controls.auto_pump
             if change.request.mode == ControlMode.AUTO
             else (change.request.manual_pump)
         )
+        for change in changes
+    )
+    for pump in pump_commands:
         flow = physical_plant.pump.operating_point(pump, physical_plant.config.hydraulic_loop)
         if cfg.dt_s > physical_plant.maximum_timestep_s(flow.water_flow_kg_s):
             raise ValueError("dt_s exceeds passive mixing limit")

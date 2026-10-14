@@ -97,10 +97,17 @@ python -m services.simulator --scenario controls --print-every 200
 ```
 
 This selects the complete 1230 s Phase 2 scenario. `--steps` or `--duration-s` can
-explicitly shorten/extend it. It starts the pump, proves flow, starts the chiller,
+explicitly shorten/extend it. Explicit `--heat-load-kw`, `--pump-command` and
+`--chiller-command` are incompatible with this scenario and produce a parser error
+because the scenario owns scripted load/control inputs. It starts the pump, proves flow, starts the chiller,
 controls CHWS near 7 °C, rejects a 300→400 kW load change, trips on a legitimate MANUAL
 zero-pump command, requires STOP/reset/restart, recovers and shuts down in sequence.
-AUTO pump speed stays independently fixed at 0.8.
+AUTO pump speed stays independently fixed at 0.8. During orderly shutdown, SEQUENCE
+holds the last applied pump command if resolved flow is sufficient, otherwise uses
+configured AUTO speed as fallback. An atomic MANUAL STOP with zero pump request cannot
+remove required rundown flow; genuine circulation loss still trips during STOPPING.
+The reusable equipment machine supports FAULTED, but only CH-01 currently has an
+implemented trip source; modeled pump faults remain future work.
 
 The cooling PID uses PV−SP error, Kp=0.3, Ki=0.003, Kd=0, bias=0.6, output [0,1] and
 conditional-integration anti-windup. MANUAL takes normal command ownership and cannot
