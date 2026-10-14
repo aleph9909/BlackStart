@@ -1,8 +1,8 @@
 # Failure Model
 
-## Phase 0 status
+## Phase 1 status
 
-No fault-injection subsystem exists yet. Phase 0 tests exercise deterministic model boundaries, not injected operational failures.
+No fault-injection subsystem exists yet. Phase 1 tests exercise deterministic model boundaries, not injected operational failures.
 
 ## Planned fault classes
 

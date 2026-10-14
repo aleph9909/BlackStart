@@ -12,14 +12,20 @@ Permanent engineering instructions for contributors and coding agents working on
 - Add or update an ADR in `docs/DECISIONS/` for meaningful architectural decisions.
 - Update `ROADMAP.md` when phase or milestone status changes.
 
-## Current Phase 0 invariants
+## Current Phase 1 invariants
 
 - Python 3.12+ is the implementation language.
-- Physical quantities use documented SI-derived units.
+- Physical quantities use SI internally (K, W, J, kg, m, s, Pa); presentation performs explicit conversions.
 - Physics is deterministic for identical initial state, inputs, configuration, and timestep.
 - Physics does not read wall-clock time; time enters through the simulation clock.
 - Control logic is separate from plant physics.
 - The Phase 0 controller produces a normalized command in `[0.0, 1.0]` and additionally respects its configured hard minimum and maximum.
+- Pump speed and chiller capacity are separate typed physical inputs.
+- `PlantState` holds only instantaneous supply/return temperatures. Interval equipment observations live separately in `StepResult`.
+- Simulation samples explicitly identify interval start/end times; observation calculations use the previous state.
+- Hydraulic system resistance/fluid properties belong to `HydraulicLoopConfig`, not intrinsic `PumpConfig`.
+- The chiller leaving-temperature envelope limits active cooling and is not a plant-wide state-validity rule. Already-colder inlet water passes without invented heating.
+- Euler steps must satisfy the documented flow-dependent passive-mixing bound.
 - Commanded state and observed process state are distinct.
 - No protocol, telemetry pipeline, digital twin, AI authority, or frontend capability may be claimed until it exists in source and tests.
 

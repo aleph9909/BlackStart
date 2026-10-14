@@ -36,7 +36,7 @@ class ProportionalControllerConfig:
 
 
 class BoundedProportionalController:
-    """Adjust a shared cooling command from supply-temperature error."""
+    """Produce a bounded capacity request from supply-temperature error."""
 
     def __init__(self, config: ProportionalControllerConfig | None = None) -> None:
         self.config = config or ProportionalControllerConfig()

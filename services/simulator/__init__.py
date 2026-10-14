@@ -1,5 +1,5 @@
-"""Phase 0 deterministic simulator service."""
+"""Deterministic Phase 1 simulator service."""
 
-from services.simulator.runner import SimulationConfig, run_simulation
+from services.simulator.runner import InputChange, SimulationConfig, run_simulation
 
-__all__ = ["SimulationConfig", "run_simulation"]
+__all__ = ["InputChange", "SimulationConfig", "run_simulation"]
