@@ -2,104 +2,100 @@
 
 ## Current phase
 
-**Phase 1 — Physical plant is implemented.** This file describes what works now;
-future capabilities belong in `ROADMAP.md`.
-
-BlackStart runs a local deterministic chilled-water simulation with one external heat
-load, one closed water loop, one algebraic centrifugal pump, one ideal chiller evaporator,
-and two well-mixed thermal inventories. Python 3.12+, the fixed-step clock, proportional
-controller, CLI, dependency-free runtime, development tooling, and CI are retained from
-Phase 0. Phase 1 removes its shared pump/chiller physical command.
+**Phase 2 — Industrial controls is implemented.** Future capabilities belong in ROADMAP.md.
+BlackStart is a local deterministic, dependency-free Python 3.12+ chilled-water learning
+model. Phase 1 physics remains unchanged; Phase 2 adds sampled PID, equipment sequencing,
+modes, permissives, hard interlocks and a small alarm engine outside physics.
 
 ## Authoritative runtime
 
-`python -m services.simulator` parses experiment settings and calls
-`services.simulator.runner.run_simulation`. The runner selects independent `PlantInputs`
-for each interval, optionally applies the retained proportional controller only to the
-chiller request, calls `ChilledWaterPlant.step`, advances the injected clock, and emits
-an immutable `SimulationSample`.
+`python -m services.simulator --scenario controls` calls
+`services.simulator.controlled.run_controlled_simulation`; its default complete run is
+1230 s at 1 s steps. The controlled runner injects the existing pump operating-point
+resolver into `PlantController`, passes explicit immutable control/physical state,
+receives final `PlantInputs`, calls `ChilledWaterPlant.step`, advances the injected clock
+and emits `ControlledSample(physical, control)`.
 
-The physics package neither calls a controller nor reads wall-clock time. The default
-run has fixed independent inputs. `scenarios.acceptance_schedule` supplies a four-stage
-load/chiller/pump experiment; it is not equipment startup sequencing.
+The constant, Phase 1 acceptance and optional proportional demonstrations retain
+`run_simulation` and their original interfaces. Physics imports no controls and never
+reads wall-clock time. There is no network or external infrastructure.
 
-## Domain and units
+## Physical truth and units
 
-`PumpCommand` and `ChillerCommand` are separate bounded `[0, 1]` types. `PlantInputs`
-contains the external heat load in W and both commands. `PlantState` contains only supply
-and return temperatures in K at one simulation instant. `PumpObservation` describes flow,
-head and pressure; `ChillerObservation` describes requested/actual cooling and the
-instantaneous evaporator outlet calculated from the previous return temperature.
-`EquipmentObservations` groups these interval quantities. Outlet is `None` at zero flow.
+Independent `PumpCommand` and `ChillerCommand` carry fractions in [0, 1]. `PlantInputs`
+adds a nonnegative external load in W. `PlantState` contains only instantaneous
+supply/return K. `StepResult` exposes before state, interval inputs/equipment observations
+and after state; `SimulationSample` explicitly timestamps `[start_time_s, end_time_s)`.
 
-`ChilledWaterPlant.step` returns `StepResult(previous_state, inputs, observations,
-next_state)`. `SimulationSample(start_time_s, end_time_s, transition)` records that result
-for `[start_time_s, end_time_s)`. The previous state is at the start; observations and
-inputs apply to the interval; next state is at the end. CLI `time_s` displays the end,
-with equipment values from the interval and temperatures at its end. CLI conversions
-stay outside physics. No equipment values are embedded in dynamic `PlantState`.
+The closed loop has a quadratic centrifugal pump and separately configured hydraulic
+resistance, an ideal flow/temperature-limited evaporator, and two conservative well-mixed
+water inventories. Pump/system configuration ownership is unchanged. At full speed:
+20 kg/s, 20 m head. Chiller rated capacity: 500 kW; maximum evaporator drop: 8 K;
+minimum active-cooling leaving envelope: 4 °C. Already-colder inlet water passes without
+invented heating. This envelope is not a global validity bound or a control trip.
 
-These intentionally evolve Phase 0 interfaces and the initial Phase 1 mixed-state API;
-there is no shared `step(..., command=...)` signature or ambiguous `sim_time_s` sample.
-
-## Physical implementation
-
-- `physics/pump.py` solves a quadratic centrifugal-pump curve against closed-loop
-  quadratic resistance. `PumpConfig` owns only the intrinsic pump curve. Separate
-  `HydraulicLoopConfig` owns system resistance, density and gravity; `PlantConfig`
-  composes both. At full speed the default flow is 20 kg/s and head 20 m.
-- `physics/chiller.py` computes requested rated capacity independently of pump speed.
-  Actual cooling is limited by water flow, an 8 K maximum evaporator drop, and sensible
-  heat above the illustrative 4 °C minimum evaporator leaving temperature. Inlet
-  water already below this envelope passes unchanged with zero active cooling. The
-  envelope never becomes a global lower validity bound for the thermal inventories.
-- `physics/chilled_water.py` retains conservative two-node explicit Euler balances:
-  `dE/dt = Q_load - Q_cooling`. Internal transport cancels.
-- The allowable step is `dt <= 1 / [m_dot (1/M_s + 1/M_r)]` when flow is nonzero.
-  At full default flow this is 12.5 s; default timestep is 1 s. Excessive steps are
-  rejected. Dynamic temperatures must be positive finite K, independently of the
-  chiller setting; no additional global supported-temperature bound is introduced.
-- Temperature telemetry is not clamped. From initial inventories at/above the chiller
-  minimum, its cooling envelope and the timestep bound preserve that lower value.
-  Colder initial water is also accepted and conserves energy without artificial heating.
+Euler requires `dt <= 1/[m_dot*(1/M_s + 1/M_r)]` at nonzero flow (12.5 s at full
+speed with default inventories). Physics neither clamps telemetry nor changes its
+energy equation `Delta_E = (Q_load - Q_cooling)*dt`. See docs/PHYSICS.md.
 
 ## Control truth
 
-The retained bounded proportional controller remains in `packages/control`. The optional
-`--demo-proportional` runner adapter converts SI temperature to its existing °C interface
-and converts its output to `ChillerCommand`. It never adjusts pump speed. There is no
-PID, differential-pressure controller, sequencing, alarms, permissives, interlocks, or
-manual/auto logic. The chiller envelope is an ideal equipment heat-transfer assumption,
-not a simulated PLC protection decision.
+`packages/control/pid.py` implements explicit directional P/I/D with derivative on
+measurement, configured sample time, bounds, reset, conditional-integration anti-windup
+and external output tracking. CHWS error is PV−SP; positive error requests more cooling.
+Default Kp=0.3, Ki=0.003, Kd=0, bias=0.6, bounds=[0,1], SP=280.15 K.
+AUTO pump speed is fixed at 0.8; no pressure network or pump PID is invented.
 
-## Verification
+Separate pump/chiller state machines visit OFF, STARTING, RUNNING, STOPPING and FAULTED.
+Pump start/stop timers are 3/5 s; chiller timers are 5/3 s. START starts pump, proves
+running/flow, starts chiller and grants PID/manual authority. STOP immediately removes
+capacity, then completes chiller shutdown before pump rundown. Trips latch the chiller
+FAULTED and require STOP/reset followed by START.
 
-Tests cover identical input-sequence repeatability, simulation time, separate actuation,
-pump/system-curve intersection and affinity behavior, increased hydraulic resistance,
-chiller zero action and flow/temperature limits, thermal directionality, balanced
-steady state, signed passive mixing, single- and multi-step energy conservation,
-unequal inventory sizes, Euler convergence, supported timestep boundaries, lower-envelope
-preservation for initially warm water, below-envelope initial states and passive cold
-passage, hydraulic-configuration ownership, pre-step observation derivation, explicit
-interval boundaries/state continuity, invalid inputs, retained controller bounds, and
-CLI signals/errors.
+`PlantController.step` is the single final physical command owner. AUTO chooses configured
+pump/PID commands; MANUAL chooses typed operator commands. Both pass the same sequence
+and hard safety gate. Chiller permissives individually expose pump RUNNING, flow proof
+and no hard trip. Flow proof checks both preceding physical flow and the existing
+algebraic pump model at the selected current command. Flow loss or pump unavailable
+during chiller STARTING/RUNNING trips immediately, including same-scan manual speed loss.
+MANUAL never bypasses hard interlocks. No external hard-fault input or fault framework exists.
 
-## Known limitations
+CHWS_HIGH (>12 °C) and CHWS_LOW (<5 °C) have 0.5 K hysteresis and 5 s qualification;
+they are advisory. LOSS_OF_FLOW and CHILLER_TRIPPED announce immediate safety conditions.
+No acknowledgement workflow exists. Control snapshots expose operator/derived requests,
+mode, equipment states/timers, individual permissives, interlocks, alarm condition/active/
+pending time, owners, final physical inputs and PID terms/raw/output/saturation/tracking.
 
-The illustrative coefficients and equipment envelope are not calibrated to a real
-plant. There is no transport delay, dynamic pump inertia, static lift, pressure network,
-valve, condenser, ambient term, pump heat, COP/electrical-energy accounting, fluid-property
-variation, boiling/freezing model, sensor behavior, or fault injection. Constant-property
-water is a learning approximation, not a validated wide-temperature-range model.
-Algebraic observations describe the just-completed interval and live separately from
-the dynamic before/after states. Absolute-positive-K validation is mathematical domain
-validation, not evidence of liquid-water validity across that full range. All samples are retained in memory.
+## Timing and verification
 
-No protocol, edge service, message bus, persistence, observability service, digital twin,
-AI system, approval workflow, hardware, frontend, or deployment infrastructure exists.
+Controls execute at interval start using start temperatures and previous interval flow;
+final inputs are held through unchanged physics; resulting temperatures are observed at
+interval end. Control sample time exactly matches simulation/clock dt. Timers and
+qualification use explicit credited simulation seconds; changes are scan-quantized.
+Off-grid scheduled changes apply at the next interval start, relative to run origin.
+See docs/CONTROLS.md for exact timer/qualification and mode-transfer conventions.
 
-## Next task
+The complete acceptance run starts at 10 s, steps load 300→400 kW at 400 s, settles
+near 7 °C, trips at 800 s when MANUAL commands zero pump speed, resets at 810 s,
+restarts at 820 s, recovers near 7 °C, stops at 1200 s and is OFF at 1209 s.
+CLI time is interval end; an event at 800 s appears in the 801 s row.
 
-Phase 2 should first add a deterministic chiller supply-temperature PID using the existing
-`ChillerCommand` interface, with pump speed held independently fixed. Establish response,
-saturation, anti-windup, and timestep tests before adding sequencing or other controls.
+249 tests retain all 186 Phase 1 checks and add 63 controls/PID/scenario/CLI cases.
+Tests cover fixed-pump PID dynamics, overload, saturation recovery, 0.25/0.5/1/2 s samples,
+state transitions, mode transfer, hard authority, alarms, reset, determinism and timing.
+Ruff, strict mypy and pytest are required quality gates.
+
+## Known limitations and next task
+
+Equipment curves, PID tuning and timers are illustrative. No transport delay, hydraulic
+inertia, static lift, pressure network, condenser, pump heat, electrical accounting,
+calibrated fluid variation, multiphase physics or real sensors exists. Control pump proof
+uses model flow; no OEM lockouts, physical fault input, compressor minimum run/off time,
+derivative filter, alarm acknowledgement or independent slower control scheduler exists.
+Anti-windup addresses command saturation, not estimated physical capacity limitation.
+Samples are retained in memory. This is not a validated design-grade model.
+
+Phase 3 may add industrial protocols with documented tag/register access, observing and
+requesting the established controller boundary rather than bypassing safety. OPC UA,
+Modbus, MQTT, edge services, persistence, fault laboratory, twins, AI, hardware and UI
+remain unimplemented.

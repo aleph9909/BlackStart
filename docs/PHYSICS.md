@@ -217,6 +217,8 @@ exists. The constant-property model is not validated across extreme temperatures
 loads; finite numbers do not imply a credible operating regime. Very low speed still
 uses the ideal curves, whose real-world affinity applicability is limited.
 
-Full PID, differential-pressure control, startup/shutdown sequencing, alarms, permissives,
-interlocks and modes belong to Phase 2. Protocols, telemetry services, twins and AI remain
-later roadmap work.
+Phase 2 implements PID, startup/shutdown sequencing, alarms, permissives, interlocks
+and modes outside this physical package; see CONTROLS.md. These controls generate the
+same independent physical inputs and do not alter the equations or numerical limits.
+Differential-pressure control is not implemented. Protocols, telemetry services, twins
+and AI remain later roadmap work.

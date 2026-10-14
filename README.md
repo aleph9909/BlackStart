@@ -4,7 +4,7 @@ BlackStart is intended to become a simulated industrial cooling plant and physic
 laboratory combining process simulation, controls, industrial protocols, edge telemetry,
 fault injection, digital twins, and constrained AI operations.
 
-**Current phase: Phase 1 — Physical plant, implemented.**
+**Current phase: Phase 2 — Industrial controls, implemented.**
 
 Today it runs a deterministic simplified chilled-water plant with:
 
@@ -14,6 +14,7 @@ Today it runs a deterministic simplified chilled-water plant with:
 - temperature-only dynamic state for two well-mixed water inventories with thermal inertia;
 - separate interval equipment observations and explicit before/after transitions;
 - a fixed-step simulation clock, CLI experiments, and an acceptance scenario;
+- deterministic CHWS PID, equipment sequencing, AUTO/MANUAL ownership, hard interlocks and alarms;
 - the retained Phase 0 proportional controller as an optional chiller-only demo;
 - conservation, directionality, determinism, equipment, numerical-boundary, and CLI tests;
 - `ruff`, `mypy`, `pytest`, and GitHub Actions CI, with no runtime dependencies.
@@ -89,6 +90,29 @@ The 4 °C chiller minimum limits active cooling, not the validity of every plant
 temperature. Colder inlet water receives zero active cooling and passes unchanged,
 preserving energy. No global 4 °C state rejection or heating clamp exists.
 
+## Industrial controls demonstration
+
+```bash
+python -m services.simulator --scenario controls --print-every 200
+```
+
+This selects the complete 1230 s Phase 2 scenario. `--steps` or `--duration-s` can
+explicitly shorten/extend it. It starts the pump, proves flow, starts the chiller,
+controls CHWS near 7 °C, rejects a 300→400 kW load change, trips on a legitimate MANUAL
+zero-pump command, requires STOP/reset/restart, recovers and shuts down in sequence.
+AUTO pump speed stays independently fixed at 0.8.
+
+The cooling PID uses PV−SP error, Kp=0.3, Ki=0.003, Kd=0, bias=0.6, output [0,1] and
+conditional-integration anti-windup. MANUAL takes normal command ownership and cannot
+bypass safety. Chiller authority requires pump RUNNING, previous/current flow proof
+and no hard trip. Control values are sampled at interval start; physical temperatures
+in the CLI are interval-end values. Equipment states, mode, PID SP/PV/output, final
+commands, flow and active alarms are visible. State/alarm/load changes print immediately.
+
+See [CONTROLS.md](docs/CONTROLS.md) for equations, typed interfaces, timing, safety matrix,
+mode transfer, alarm definitions, measured results and limitations. No Phase 3 protocol
+or later-phase functionality is introduced.
+
 ## Quality gates
 
 ```bash
@@ -109,17 +133,19 @@ docs/
   ARCHITECTURE.md
   DOMAIN_MODEL.md
   PHYSICS.md
+  CONTROLS.md
   FAILURE_MODEL.md
   PROTOCOLS.md
   SAFETY_MODEL.md
   DECISIONS/
     ADR-0001-phase-0-boundaries.md
     ADR-0002-independent-physical-plant.md
+    ADR-0003-phase-2-control-authority.md
 packages/
   domain/           # typed SI inputs, state, observations, transitions, and clock
   physics/          # pump.py, hydraulic_loop.py, chiller.py, chilled_water.py
-  control/          # retained proportional demo
-services/simulator/ # runner.py, scenarios.py, __main__.py
+  control/          # PID, equipment, models, alarms, plant controller, proportional demo
+services/simulator/ # runner.py, controlled.py, scenarios.py, __main__.py
 tests/unit/
 ```
 

@@ -1,6 +1,6 @@
 # Architecture
 
-## Current Phase 1 boundaries
+## Retained direct-physics experiment boundaries
 
 ```mermaid
 flowchart TD
@@ -69,6 +69,36 @@ whole-plant validity rule or protection action.
 
 ## Scope
 
-No network interfaces or external infrastructure participate. Later control, protocol,
+No network interfaces or external infrastructure participate. Later protocol,
 telemetry, database, fault, twin and AI boundaries remain future work in `ROADMAP.md`.
-The scheduled input experiment introduces no equipment state machine.
+The Phase 1 scheduled input experiment introduces no equipment state machine; the separate
+Phase 2 controlled runner does.
+
+## Phase 2 authoritative controlled path
+
+```mermaid
+flowchart TD
+    Intent["Operator intent and scenario"] --> Controller["PlantController"]
+    State["Immutable control and physical state"] --> Controller
+    Controller --> Sequence["Equipment sequence and mode ownership"]
+    Sequence --> Safety["Hard permissives and interlocks"]
+    PID["CHWS PID"] --> Safety
+    Safety --> Inputs["Final PlantInputs"]
+    Inputs --> Plant["Unchanged physical step"]
+    Plant --> Sample["Physical transition and control snapshot"]
+    Sample --> State
+```
+
+`services/simulator/controlled.py` composes `packages/control/{pid,equipment,alarms,models,
+plant_controller}.py` and the existing plant. `PlantController` receives the Phase 1 pump
+operating-point resolver as an injected callable; control does not import physics.
+Domain/physics keep their original interfaces. The controller alone selects final
+commands after state sequencing, mode selection and hard safety. The PID cannot write
+an actuator independently. Alarms observe conditions; they do not substitute for interlocks.
+
+At scan start, read physical temperatures and preceding interval flow; sequence equipment,
+select current pump command, resolve its flow and gate capacity. This makes an unsafe
+MANUAL speed reduction remove capacity in the same interval. Hold commands through
+physics, then store end state/flow for the next scan. `ControlledSample` contains both
+`SimulationSample` and `PlantControlOutput`; control memory never enters `PlantState`.
+See [CONTROLS.md](CONTROLS.md) and ADR-0003 for equations, timing and measured evidence.

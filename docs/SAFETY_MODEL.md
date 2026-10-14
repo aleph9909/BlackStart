@@ -1,8 +1,23 @@
 # Safety Model
 
-## Phase 1 status
+## Phase 2 executable equipment authority
 
-There is no AI agent, protocol write path, operator UI, or autonomous actuation service in Phase 1. Therefore no claim is made that an executable safety policy engine exists.
+`PlantController.step` is the single final command path for controlled simulation.
+No control path may energize CH-01 unless its hard permissives are all satisfied:
+pump RUNNING, minimum proven flow, and no hard trip. Previous physical flow and the
+resolved current pump-command flow must both meet 5 kg/s by default. This removes
+capacity immediately when MANUAL reduces speed below minimum, even if prior flow is healthy.
+
+Loss of pump/flow during chiller STARTING or RUNNING overrides AUTO, MANUAL, PID,
+sequencing and operator requests; chiller capacity is zero in that same interval and
+FAULTED latches. STOP/reset and subsequent START are required. MANUAL changes normal
+command ownership and never bypasses hard interlocks. Startup/shutdown gates apply
+in both modes. CHWS advisory alarms cannot grant or revoke safety authority.
+
+These invariants are implemented, tested and recorded in ADR-0003. Physical heat-transfer
+limits remain independent equipment equations. There is no AI, protocol write path,
+operator UI, real PLC policy engine or external actuation service. See CONTROLS.md for
+exact proof, timing, reset and alarm semantics.
 
 ## Architectural invariants
 

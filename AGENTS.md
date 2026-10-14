@@ -12,7 +12,7 @@ Permanent engineering instructions for contributors and coding agents working on
 - Add or update an ADR in `docs/DECISIONS/` for meaningful architectural decisions.
 - Update `ROADMAP.md` when phase or milestone status changes.
 
-## Current Phase 1 invariants
+## Current physical and Phase 2 control invariants
 
 - Python 3.12+ is the implementation language.
 - Physical quantities use SI internally (K, W, J, kg, m, s, Pa); presentation performs explicit conversions.
@@ -28,6 +28,16 @@ Permanent engineering instructions for contributors and coding agents working on
 - Euler steps must satisfy the documented flow-dependent passive-mixing bound.
 - Commanded state and observed process state are distinct.
 - No protocol, telemetry pipeline, digital twin, AI authority, or frontend capability may be claimed until it exists in source and tests.
+
+- `PlantController.step` is the single final physical-command path for controlled runs.
+- No control path may energize the chiller unless every hard permissive is satisfied.
+- MANUAL changes normal ownership and never bypasses hard interlocks.
+- Flow proof includes preceding physical flow and the resolved current pump command;
+  do not reintroduce a same-scan manual speed-loss authority gap.
+- Control state, mode, operator intent and physical commands are separate immutable types.
+- Control sample time equals simulation dt; timers use simulated seconds, never wall time.
+- Chiller trips latch; STOP/reset and a subsequent START are required for recovery.
+- Alarm annunciation is separate from immediate safety authority.
 
 ## Engineering conventions
 
