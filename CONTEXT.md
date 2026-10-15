@@ -98,6 +98,102 @@ Shutdown regressions prove held pump authority, atomic MANUAL zero-command STOP,
 AUTO/nonzero-MANUAL STOP, fallback validation and actual circulation loss during rundown.
 Ruff, strict mypy and pytest are required quality gates.
 
+## Engineering operating principles for agents and PR review
+
+These principles are adapted from Lauren Tan's pstack/poteto-mode and tailored to
+BlackStart. They govern implementation, worker prompts and PR review. They do not override
+BlackStart's physical, control, safety or authority invariants above; when a generic
+principle conflicts with a project invariant, the project invariant wins.
+
+Before substantive implementation or review, read this file, `AGENTS.md`, the relevant
+architecture/domain/safety docs, and the actual diff. Reconstruct current truth from source
+and tests when prose disagrees. Do not reason from a stale phase description.
+
+### Core
+
+- **Laziness Protocol:** prefer deletion and the smallest defensible change that solves the
+  real problem. New layers, abstractions and signal plumbing carry a burden of proof.
+- **Foundational Thinking:** settle the authoritative types, data shapes, ownership and
+  state transitions before writing downstream logic.
+- **Redesign from First Principles:** when a new requirement changes an old assumption,
+  shape the design as if that requirement had existed from the beginning instead of
+  bolting on a side path.
+- **Attack the Premise:** if multiple fixes that share an assumption fail the same gate,
+  stop patching. Inventory where the state or imbalance actually lives and challenge the
+  assumption itself.
+- **Subtract Before You Add:** remove obsolete adapters, validators, compatibility paths,
+  stubs and dead references before building on top of them.
+- **Minimize Reader Load:** reduce the number of layers, hidden state and mutable facts a
+  reviewer must hold in mind. Collapse one-caller wrappers and narrow mutable scope.
+- **Outcome-Oriented Execution:** within an approved phase, converge on the target
+  architecture rather than preserving throwaway intermediate compatibility states.
+- **Experience First:** optimize the observable operator/developer result—correctness,
+  clarity and inspectability—over implementation convenience.
+- **Exhaust the Design Space:** for a genuinely novel architectural choice with no clear
+  precedent, compare two or three concrete designs or prototypes before committing.
+- **Build the Lever:** for non-trivial repetitive work, build the script, fixture, checker,
+  generator or reproducible procedure that performs or proves the work instead of relying
+  on manual edits and memory.
+
+### Architecture
+
+- **Model the Domain:** encode repeated rules in explicit domain structures, typed state
+  machines and authoritative models rather than scattered conditionals and boolean soup.
+- **Boundary Discipline:** validate untrusted/external data at boundaries such as CLI,
+  config and future protocol adapters; keep internal business logic typed and direct.
+- **Type System Discipline:** make illegal states difficult or impossible to represent;
+  avoid `Any`, unchecked casts or sentinel values that hide semantic distinctions.
+- **Make Operations Idempotent:** setup, migration and control-side administrative
+  operations should converge to the same intended state after safe retries.
+- **Migrate Callers Then Delete Legacy APIs:** when an interface is intentionally replaced,
+  migrate its callers and remove the obsolete API in the same coherent wave unless a real
+  compatibility requirement says otherwise.
+- **Separate Before Serializing Shared State:** prefer ownership and isolated state over
+  locks or coordination. Introduce serialization only when a single shared writer is a
+  genuine invariant.
+
+### Verification
+
+- **Prove It Works:** never declare completion from compilation, green types or self-report
+  alone. Exercise the real path, inspect the real output/state and inspect the final diff.
+- **Fix Root Causes:** reproduce the defect first, trace symptoms to the causal boundary,
+  and fix there. Guards that merely silence a failure are not a root-cause fix.
+- **Sequence Work into Verifiable Units:** keep changes, commits and PRs small enough that
+  each unit ends in a coherent state with an explicit check before the next begins.
+- **Test Behavior, Not Implementation:** call code through the boundary its real consumer
+  uses and assert observable outcomes. Avoid tests whose only value is freezing internal
+  call structure.
+- **Explain the Number:** before trusting a timing, performance, physics or control metric,
+  state its units, baseline, limiting mechanism and what was actually measured; repeat it
+  when variance could change the conclusion.
+
+### Delegation and meta
+
+- **Guard the Context Window:** send bulk repository reading or repetitive inspection to
+  workers when useful, but return concise findings, evidence and file references to the
+  main thread rather than raw payloads.
+- **Never Block on the Human for Reversible Work:** make reasonable reversible engineering
+  decisions and present them for correction. Do not merge, deploy, publish, delete remote
+  state, weaken safety gates or take other irreversible/external actions unless the task
+  explicitly authorizes them.
+- **Encode Lessons in Structure:** when the same correction appears repeatedly, prefer a
+  type, test, lint, runtime check, script, CI gate or ADR that prevents recurrence over
+  adding another paragraph of advice.
+
+### PR review contract
+
+For every non-trivial PR, the implementer and reviewer should be able to answer:
+
+1. What system truth changed, and does `CONTEXT.md` now describe it accurately?
+2. Which project invariants and engineering principles materially constrained the design?
+3. What is the blast radius outside the edited files and why is it safe?
+4. What real runtime/test evidence proves the intended behavior?
+5. Did any physical, control, protocol, safety or command-authority boundary move?
+6. What remains unproven, deferred or intentionally out of scope?
+
+A principle name without a concrete design/review consequence is not evidence that the
+principle was applied.
+
 ## Known limitations and next task
 
 Equipment curves, PID tuning and timers are illustrative. No transport delay, hydraulic
