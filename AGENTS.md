@@ -6,6 +6,12 @@ Permanent engineering instructions for contributors and coding agents working on
 
 - Executable source and tests outrank stale prose.
 - `CONTEXT.md` is the canonical description of what exists **now**.
+- Before substantive implementation, review, or PR work, read the current branch's
+  `CONTEXT.md` in full, including its engineering operating principles and PR review contract.
+- For PR work, reconstruct context from the PR head and actual diff; do not rely on the
+  base branch's phase description when the PR intentionally changes system truth.
+- In implementation summaries and reviews, name only the principles that materially changed
+  a design/review decision and state that concrete consequence; principle name-dropping is not evidence.
 - `ROADMAP.md` is for future milestones; planned functionality must never be described as implemented.
 - Update `CONTEXT.md` whenever implementation materially changes system truth.
 - Update `docs/ARCHITECTURE.md` when boundaries or authoritative runtime paths change.
