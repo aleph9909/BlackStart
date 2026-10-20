@@ -65,5 +65,38 @@ Consumers now obtain state, inputs and observations through the explicit transit
 `PumpState`/`ChillerState` become `PumpObservation`/`ChillerObservation`. The physical
 signature stays `plant.step(state, inputs, dt_s)`, returning a `StepResult`.
 
-Modes, alarms, interlocks, permissives, sensor/tag identities, quality, faults, protocols,
-authority and approvals remain future work.
+Sensor/tag identities, quality, injected faults, protocols and approval workflows remain
+future work. Phase 2 types below implement in-process control authority.
+
+## Phase 2 control types
+
+Control types live in `packages/control/models.py` and their algorithm modules, keeping
+the foundational physical domain independent of control implementation. Dataclasses are
+frozen; enums distinguish modes and equipment operating states.
+
+| Type | Responsibility |
+|---|---|
+| `ControlMode` | AUTO or MANUAL normal ownership |
+| `EquipmentStatus` / `EquipmentState` | Operating state and credited simulated time |
+| `PIDConfig` / `PIDState` / `PIDObservation` | Explicit tuning/memory and SP/PV/error/P/I/D/raw/output/saturation/tracking |
+| `PlantControlRequest` | Run/stop intent, mode, SI setpoint, independent typed manual commands, reset |
+| `PlantControllerConfig` | PID, AUTO pump speed, flow threshold, state delays, alarm thresholds/qualification |
+| `ChillerPermissives` | Individual pump-running, minimum-flow and no-trip proof plus derived aggregate |
+| `ChillerInterlocks` | Loss-of-flow and pump-unavailable operating trips |
+| `AlarmState` | Identity, condition, active, pending qualification time |
+| `PlantControlState` | Pump/chiller statuses, PID memory, mode, last applied physical pump/chiller commands, alarms |
+| `PlantControlOutput` | Updated state, intent, final physical inputs, gates, PID, owners, derived equipment requests |
+| `ControlChange` | Elapsed scenario time, control request and external W load |
+| `ControlledSample` | Original timestamped physical sample plus its interval-start control output |
+
+A false equipment run request means stop requested. `plant_state` is a derived supervisory
+status; it is not added to physical state. The original `run_simulation` and all Phase 1
+domain types remain unchanged. PID/flow proof use start-of-interval quantities; physical
+resulting temperatures are at interval end. Exact timing and boundaries: CONTROLS.md.
+
+`last_pump_command` records each final physical pump input. During shutdown SEQUENCE
+revalidates and holds it, falling back to configured AUTO speed if it cannot meet
+minimum flow. Owners reflect actual command selection; the current MANUAL request
+cannot override rundown. Both stored-command/fallback flow and previous interval flow
+remain subject to the hard gate. The reusable equipment state enum supports FAULTED;
+only CH-01 currently has a modeled trip source. P-101 fault sources are deferred.

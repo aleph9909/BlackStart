@@ -6,13 +6,19 @@ Permanent engineering instructions for contributors and coding agents working on
 
 - Executable source and tests outrank stale prose.
 - `CONTEXT.md` is the canonical description of what exists **now**.
+- Before substantive implementation, review, or PR work, read the current branch's
+  `CONTEXT.md` in full, including its engineering operating principles and PR review contract.
+- For PR work, reconstruct context from the PR head and actual diff; do not rely on the
+  base branch's phase description when the PR intentionally changes system truth.
+- In implementation summaries and reviews, name only the principles that materially changed
+  a design/review decision and state that concrete consequence; principle name-dropping is not evidence.
 - `ROADMAP.md` is for future milestones; planned functionality must never be described as implemented.
 - Update `CONTEXT.md` whenever implementation materially changes system truth.
 - Update `docs/ARCHITECTURE.md` when boundaries or authoritative runtime paths change.
 - Add or update an ADR in `docs/DECISIONS/` for meaningful architectural decisions.
 - Update `ROADMAP.md` when phase or milestone status changes.
 
-## Current Phase 1 invariants
+## Current physical and Phase 2 control invariants
 
 - Python 3.12+ is the implementation language.
 - Physical quantities use SI internally (K, W, J, kg, m, s, Pa); presentation performs explicit conversions.
@@ -28,6 +34,18 @@ Permanent engineering instructions for contributors and coding agents working on
 - Euler steps must satisfy the documented flow-dependent passive-mixing bound.
 - Commanded state and observed process state are distinct.
 - No protocol, telemetry pipeline, digital twin, AI authority, or frontend capability may be claimed until it exists in source and tests.
+
+- `PlantController.step` is the single final physical-command path for controlled runs.
+- No control path may energize the chiller unless every hard permissive is satisfied.
+- MANUAL changes normal ownership and never bypasses hard interlocks.
+- Flow proof includes preceding physical flow and the resolved current pump command;
+  do not reintroduce a same-scan manual speed-loss authority gap.
+- Control state, mode, operator intent and physical commands are separate immutable types.
+- Control sample time equals simulation dt; timers use simulated seconds, never wall time.
+- Shutdown sequencing owns real pump speed through chiller shutdown and pump rundown;
+  revalidate retained command flow and preserve hard interlocks during STOPPING.
+- Chiller trips latch; STOP/reset and a subsequent START are required for recovery.
+- Alarm annunciation is separate from immediate safety authority.
 
 ## Engineering conventions
 

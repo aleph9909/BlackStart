@@ -12,11 +12,16 @@ Implemented independent typed pump/chiller inputs, quadratic pump/system hydraul
 
 The shared Phase 0 physical command is removed. The optional retained proportional demo requests only chiller capacity; it does not constitute Phase 2 controls.
 
-## Phase 2 — Controls — PLANNED
+## Phase 2 — Controls — COMPLETED
 
-Add PID control, equipment sequencing, startup/shutdown behavior, alarms, permissives, interlocks, and manual/auto transitions.
-
-Recommended first task: add a deterministic chiller supply-temperature PID driving `ChillerCommand`, with independent fixed pump speed, saturation/anti-windup tests, load-step response tests, and timestep sensitivity checks. Then extend pump control and equipment sequencing explicitly.
+Implemented sampled CHWS PID with explicit direction, derivative on measurement,
+conditional-integration anti-windup, reset and tracking; fixed AUTO pump speed; separate
+OFF/STARTING/RUNNING/STOPPING/FAULTED equipment states and startup/shutdown sequencing;
+individually observable flow/pump/trip permissives and immediate hard interlocks;
+AUTO/MANUAL ownership and safe transfers; hysteretic/debounced advisory alarms; immutable
+control observations; a complete start/load-step/interlock/reset/recovery/stop CLI scenario;
+and deterministic unit/integration validation. All Phase 1 physics remains unchanged.
+See docs/CONTROLS.md and ADR-0003 for acceptance evidence and limitations.
 
 ## Phase 3 — Industrial protocols — PLANNED
 
