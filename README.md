@@ -131,18 +131,23 @@ python -m services.industrial_protocols.demo
 ```
 
 OPC UA defaults to `opc.tcp://127.0.0.1:4840/blackstart/`, namespace
-`urn:blackstart:industrial`, with stable canonical-name string NodeIds and Plant,
-Equipment, Controls, Safety and System objects. Modbus TCP defaults to `127.0.0.1:1502`,
+`urn:blackstart:industrial`, with stable canonical-name string NodeIds and standard
+data-change subscriptions. Objects group Plant, Equipment, Controls, Safety and System. Modbus TCP defaults to `127.0.0.1:1502`,
 device ID 1 (P-101 VFD). The plant initially requests STOP. Six canonical request fields
 are writable through OPC UA; Modbus writes manual pump speed at 40017 (wire address 16)
-and supervisory run/reset coils at 00001/00002 (wire addresses 0/1). Telemetry stays read-only.
+only. Plant RUN/reset remain OPC UA supervisory requests; P-101 has no coil area.
+Telemetry stays read-only.
 
 Both adapters share immutable canonical snapshots. Accepted writes enter the existing
 `PlantControlRequest` path; Phase 2 still owns sequencing, modes, interlocks and final
 physical commands. Source timestamps preserve simulation time; server timestamps are
-wall time. The live service paces only orchestration; deterministic physics is unchanged.
+wall time. Each completed canonical snapshot is materialized into OPC UA DataValues
+for monitored-item notifications. ApplicationUri is `urn:blackstart:server`, ProductUri
+is `urn:blackstart`; the information-model namespace is separate. The live service paces
+only orchestration; deterministic physics is unchanged.
 This is a local development server with anonymous plaintext protocols, not production
-OT security. Phase 4 remains planned. See [PROTOCOLS.md](docs/PROTOCOLS.md) for every tag,
+OT security. Phase 4 will build the subscribing/polling edge gateway and remains planned.
+See [PROTOCOLS.md](docs/PROTOCOLS.md) for every tag,
 register, conversion, access rule, timestamp, quality and demo instruction.
 
 ## Quality gates

@@ -118,3 +118,10 @@ from applied scan setpoint/mode, PID output, final physical command, equipment s
 interval observations. Tags convert SI only for presentation. Unavailable zero-flow
 leaving temperature remains missing; measured/model zero flow is GOOD zero. Full tag
 semantics, timestamp bases, register encodings and request ranges live in PROTOCOLS.md.
+
+UA DataValues materialize each completed canonical snapshot for standard server data-change
+subscriptions; they are presentation objects, never authoritative domain state. They retain
+canonical quality/source timestamps and add server wall UTC. Application/product URIs
+identify the server/product separately from the information-model namespace. The Modbus
+P-101 map presents pump measurements/state/owner and manual speed intent only; plant
+RUN/reset and the chiller flow-permissive bit are not device-local and are unmapped.

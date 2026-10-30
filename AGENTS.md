@@ -62,7 +62,11 @@ Permanent engineering instructions for contributors and coding agents working on
   synchronous and snapshots immutable. Multi-value request updates validate before mutation.
 - Default binds stay loopback. Development anonymous/plaintext endpoints are not production OT security.
 - Keep complete tag/register contracts in PROTOCOLS.md; exercise real localhost clients and safety.
-- Do not introduce Phase 4 gateway/subscription/polling/reconnect/buffering functionality.
+- Materialize completed canonical snapshots into OPC UA DataValues using server-side writes
+  so standard monitored-item subscriptions work; preserve simulation source time and quality.
+- Keep P-101 Modbus device-local: telemetry/status and manual speed only, no plant RUN/reset coils.
+- Keep ApplicationUri/ProductUri distinct from the information-model namespace URI.
+- Do not introduce Phase 4 gateway/client subscription or polling/reconnect/buffering functionality.
 
 ## Engineering conventions
 

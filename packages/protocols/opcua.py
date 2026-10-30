@@ -1,5 +1,6 @@
 """Real OPC UA server: dynamic canonical reads and an explicit request write boundary."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
@@ -12,9 +13,11 @@ from asyncua.ua.attribute_ids import AttributeIds
 from asyncua.ua.status_codes import StatusCodes
 
 from packages.protocols.runtime import ProtocolRuntime
-from packages.protocols.tags import TAGS, Access, DataType, Quality
+from packages.protocols.tags import TAGS, Access, DataType, Quality, TagValue
 
 NAMESPACE_URI = "urn:blackstart:industrial"
+APPLICATION_URI = "urn:blackstart:server"
+PRODUCT_URI = "urn:blackstart"
 DEFAULT_ENDPOINT = "opc.tcp://127.0.0.1:4840/blackstart/"
 SIMULATION_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 INTERNAL_USER = User(role=UserRole.Admin)
@@ -110,8 +113,8 @@ class OpcUaServer:
         self.namespace = 0
         self.nodes: dict[str, Node] = {}
 
-    def _read(self, name: str, _nodeid: ua.NodeId, _attribute: AttributeIds) -> ua.DataValue:
-        value = self.runtime.snapshot()[name]
+    @staticmethod
+    def _data_value(name: str, value: TagValue) -> ua.DataValue:
         return ua.DataValue(
             ua.Variant(
                 value.value,
@@ -128,6 +131,24 @@ class OpcUaServer:
             ServerTimestamp=ua.DateTime.now(UTC),
         )
 
+    def _read(self, name: str, _nodeid: ua.NodeId, _attribute: AttributeIds) -> ua.DataValue:
+        # Keep ordinary reads current, including pending requests accepted between scans.
+        return self._data_value(name, self.runtime.snapshot()[name])
+
+    async def publish_snapshot(self, snapshot: Mapping[str, TagValue]) -> None:
+        """Materialize a completed canonical snapshot and notify standard monitored items.
+
+        Orchestration is the single publisher; this method never reads or writes physics.
+        asyncua's documented server write stores the DataValue and invokes data-change
+        callbacks. It also clears read callbacks, so restore the canonical read-through
+        view after each write. Address-space values are presentations, not another model.
+        """
+        for name, node in self.nodes.items():
+            await self.server.write_attribute_value(
+                node.nodeid, self._data_value(name, snapshot[name])
+            )
+            self.server.set_attribute_value_callback(node.nodeid, partial(self._read, name))
+
     def node_id(self, name: str) -> ua.NodeId:
         return ua.NodeId(ua.String(name), ua.Int16(self.namespace))
 
@@ -138,6 +159,9 @@ class OpcUaServer:
         self.server.set_security_policy([ua.SecurityPolicyType.NoSecurity])
         self.server.set_endpoint(self.endpoint)
         self.server.set_server_name("BlackStart industrial development server")
+        await self.server.set_application_uri(APPLICATION_URI)
+        self.server.product_uri = PRODUCT_URI
+        self.server.application_type = ua.ApplicationType.Server
         self.namespace = await self.server.register_namespace(NAMESPACE_URI)
         root = await self.server.nodes.objects.add_object(
             self.node_id("object/BlackStart"),
@@ -180,7 +204,7 @@ class OpcUaServer:
                     ),
                 )
             self.nodes[name] = node
-            self.server.set_attribute_value_callback(node.nodeid, partial(self._read, name))
+        await self.publish_snapshot(self.runtime.snapshot())
         self.server.iserver.attribute_service = RequestAttributes(
             self.server.iserver.aspace,
             self.runtime,

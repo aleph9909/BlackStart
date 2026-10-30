@@ -56,14 +56,16 @@ python -m services.industrial_protocols.demo --opcua-port 4841 --modbus-port 150
 ```
 
 This launches the same plant/control composition and both servers with 1 s simulation
-steps paced at 0.005 wall seconds per scan. Real clients connect, start through a Modbus
-coil, read OPC UA plant/control values and P-101 registers, change CHWS setpoint 7→8 °C,
+steps paced at 0.005 wall seconds per scan. Real clients connect, subscribe to CHWS data
+changes, start through OPC UA supervisory intent, read OPC UA values and P-101 registers,
+and change CHWS setpoint 7→8 °C,
 wait for PID/thermal response, reject a read-only write, and request MANUAL capacity with
 zero pump speed. Phase 2 latches FAULTED and applies zero cooling. Both clients observe
 the response. Expected representative output: CHWS about 6.986 °C before the change,
 about 8.005 °C afterward; pump raw values `[1600, 1280, 12557, 8000, 2, 0]` in AUTO.
 Exact displayed values vary slightly with the scan at which a network write arrives.
-Client reads in this demonstration are test probes, not a Phase 4 polling gateway.
+The demo also proves evolving subscription values/source times and rejected Modbus coil
+access. Its client reads and subscription are bounded acceptance probes, not a Phase 4 gateway.
 
 ## Request acceptance, ownership and concurrency
 
@@ -95,7 +97,8 @@ Two separate network transactions may naturally span scans; there is no distribu
 cross-protocol transaction or claim of simultaneous reads over separate connections.
 
 Each write atomically replaces the pending request after validating all supplied fields.
-FC15 coil batches are all-or-nothing. OPC UA WriteValues are processed in order with a
+P-101 Modbus writes only the single manual-speed register. OPC UA WriteValues are processed
+in order with a
 separate result per item (UA allows partial success); they do not promise a multi-node
 transaction. Concurrent clients use arrival order/last accepted write per field. Existing
 unchanged fields are preserved, so cross-protocol writes cannot lose unrelated fields.
@@ -122,7 +125,8 @@ sensor health, stale detection, communications failure quality or Phase 4 normal
 
 OPC UA `SourceTimestamp` encodes simulation seconds as **2000-01-01T00:00:00Z + sim seconds**.
 This fixed synthetic epoch is not the physical UTC time of a measurement. `ServerTimestamp`
-is UTC wall time of the protocol read. The explicit `system.simulation_time` remains
+is UTC wall time of address-space publication for notifications, or of the protocol read
+for the canonical read-through view. Neither server timestamp is simulation time. The explicit `system.simulation_time` remains
 available in seconds. Client-provided timestamps/status cannot replace plant source truth.
 Modbus has no standard per-register source timestamps or quality; it serves the latest
 same snapshot. Unavailable/unrepresentable numeric/status reads return device failure
@@ -131,8 +135,11 @@ exception 04. No fake timestamp registers, stale values or silent saturation are
 ## OPC UA namespace and hierarchy
 
 Default endpoint: **opc.tcp://127.0.0.1:4840/blackstart/**.
-Namespace URI: **urn:blackstart:industrial**. Discover its numeric namespace index from
-the server; namespace URI plus identifier is the durable identity.
+ApplicationUri: **urn:blackstart:server**, identifying the OPC UA server application.
+ProductUri: **urn:blackstart**, identifying the BlackStart product. ApplicationType is Server.
+Namespace URI: **urn:blackstart:industrial**, identifying the BlackStart information model,
+not the application instance. Discover its numeric namespace index from the server;
+namespace URI plus identifier is the durable node identity. These URIs remain stable.
 
 Variable NodeIds are `ns=<discovered index>;s=<canonical name>`. Object NodeIds are
 `ns=<index>;s=object/BlackStart/<object path>`; root is `object/BlackStart`.
@@ -230,10 +237,45 @@ Invalid type/array → `BadTypeMismatch`; out-of-range/nonfinite/invalid mode �
 `BadIndexRangeInvalid`; a bad client quality status → `BadWriteNotSupported`.
 Validation returns a status for each write item without mutating a rejected request.
 Client timestamps on valid requests are ignored in favor of the simulation boundary.
-The dynamic value read callback maps GOOD to Good and UNAVAILABLE to BadNoData with
-Null value, while the node's declared DataType remains its documented scalar type.
-Callbacks are read-through views, not an OPC UA subscription gateway or event publisher.
-No subscription delivery contract is implemented/tested in Phase 3.
+Both ordinary reads and materialized DataValues map GOOD to Good and UNAVAILABLE to
+BadNoData with Null value; the node's declared DataType remains its documented scalar type.
+
+## OPC UA data-change subscriptions
+
+The Phase 3 server supports standard OPC UA monitored items and data-change subscriptions.
+After each synchronous control/physics scan completes `ProtocolRuntime.publish()`, the
+live orchestration passes one immutable canonical snapshot to
+`OpcUaServer.publish_snapshot(snapshot)`. The adapter uses asyncua's documented
+`Server.write_attribute_value` API to store a full DataValue (Value, StatusCode,
+SourceTimestamp, ServerTimestamp) and invoke the library's normal data-change callbacks.
+Startup also materializes the initial snapshot, including unavailable telemetry.
+There is no client polling in this adapter or independent OPC UA model.
+
+Canonical read callbacks are retained so ordinary reads, particularly pending requests
+accepted through either protocol between scans, remain fresh. asyncua's address-space
+write clears a read callback, so the adapter restores it after each server-side write.
+Subscriptions are driven by the materialized writes, not by those read callbacks. The
+service has one presentation publisher and awaits it before advancing another scan;
+control/physics and canonical publication still have no await. Manual callers advancing
+`IndustrialSimulation.step()` must explicitly publish the completed snapshot if they
+want monitored-item notifications; `run_service` and the demo wire this path directly.
+
+The library's standard default trigger is StatusValue: changes in value or quality
+notify; advancing timestamps alone need not notify a constant flow. Initial notifications
+and BAD-to-GOOD transitions preserve model availability. Notifications carry the same
+canonical value, quality and synthetic simulation-source timestamp as reads. Subscription
+publication interval, monitored-item queue and client timing can group or discard samples
+according to normal OPC UA behavior; Phase 3 does not promise delivery of every scan or
+atomic multi-node notification batches. Pending request changes notify on the next scan's
+presentation; ordinary reads can observe acceptance immediately. Reset still consumes in
+one scan. Server timestamps are wall UTC, independent of simulation time.
+
+The real-client subscription test monitors CHWS, pump flow, evaporator outlet and manual
+pump request, verifies evolving values, BAD-to-GOOD quality, interval-end/start and
+request-acceptance source times, and unsubscribes/deletes/disconnects cleanly. The live
+demo also receives hundreds of CHWS notifications. Phase 4 will build the subscribing
+edge gateway/client, not retrofit subscription capability into this server. Reconnect,
+resubscription, durable queues, normalization, duplicate handling and buffering remain deferred.
 
 Loopback is the default for both protocols; ports and bind host are configurable.
 This is a **development/learning server**, not production industrial security. It does
@@ -247,7 +289,10 @@ phase. There is no AI or browser/LLM write integration.
 Device: **BlackStart P-101 simulated VFD / pump controller**, product code `P101`,
 unit/device ID **1**, default **127.0.0.1:1502**. FC43 device identification exposes this
 identity. Other device IDs return gateway target failed to respond (0B); broadcast is
-disabled. This is one field-device view, not a register dump of the whole plant.
+disabled. This is a P-101-only field-device view. Its sole writable value is the stored
+manual pump speed request; it has no plant RUN/reset authority, local motor-start command,
+or pump fault-reset source. OPC UA owns supervisory run/stop, reset, mode, setpoint and
+chiller intent. Both interfaces still feed the same canonical request and Phase 2 authority.
 
 Logical `30001` means input-register area, first element, **protocol address 0**.
 Likewise `40017` is holding-register address **16**, not wire address 40017.
@@ -267,15 +312,14 @@ state are not mapped into this pump device, and no write operation can create th
 | 10001 | 0 | Pump control state RUNNING | Boolean bit | 1 | 1 | R | false/true |
 | 10002 | 1 | Pump control state STARTING | Boolean bit | 1 | 1 | R | false/true |
 | 10003 | 2 | Pump control state STOPPING | Boolean bit | 1 | 1 | R | false/true |
-| 10004 | 3 | `permissive.chiller.minimum_flow`, previous AND current flow proven | Boolean bit | 1 | 1 | R | false/true |
 | 40017 | 16 | `pump.p101.manual_request`, stored manual speed intent | uint16 unsigned | 0.01 | % | RW | 0–100 / 0–10000 |
-| 00001 | 0 | `request.run`, supervisory plant run intent | Boolean coil | 1 | 1 | RW | false/true |
-| 00002 | 1 | `request.reset`, one-scan supervisory reset pulse | Boolean coil | 1 | 1 | RW | false/true |
 
 State codes: OFF=0, STARTING=1, RUNNING=2, STOPPING=3, FAULTED=4 (P-101 currently has no
 modeled fault source). Owner codes: AUTO=0, MANUAL=1, SEQUENCE=2, INTERLOCK=3. A RUNNING
-control-state bit is not an assertion of nonzero flow; read flow and minimum-flow proof.
-Run/reset are explicitly supervisory requests, not direct motor enable/fault-reset bits.
+control-state bit is not an assertion of nonzero flow; read the pump flow input register.
+Removed addresses: coils 00001/00002 (wire 0/1) formerly aliased plant RUN/reset, and
+10004 (wire 3) exposed a chiller permissive rather than pump-local status. The entire
+coil area is now unsupported. Do not interpret this as a new device-local start/reset API.
 AUTO/MANUAL and chiller requests are available through OPC UA; Modbus stores manual pump
 speed without inventing a separate local controller or bypassing current mode.
 
@@ -284,20 +328,18 @@ readback rounds to nearest integer using Python ties-to-even, error at most half
 scale increment; there is no truncation, wrapping or silent saturation. An unavailable
 or out-of-representation measurement returns exception 04 for the read. Register bytes
 are big-endian (high byte first). Word order is inapplicable because each value occupies
-one word. Coil/discrete response bits follow Modbus least-significant-bit-first packing.
-FC5 accepts only wire words 0000 (false) and FF00 (true). A small strict FC5 request
-subclass rejects other encodings with 03; pymodbus 3.13 otherwise coerces nonzero to True.
+one word. Discrete-input response bits follow Modbus least-significant-bit-first packing.
+No coil value encoding is accepted because this device exposes no coil area.
 
-Supported data access: FC1 coils, FC2 discrete inputs, FC3 holding registers, FC4 input
-registers; FC5/15 coil requests and FC6/16 manual-speed writes. FC15 validates the entire
-coil range before replacing the request. FC16 must target the single mapped holding
-register. Input registers and discrete inputs have no Modbus write function; writes
-at the same offsets in holding/coil areas do not change them. Modbus FC22 mask writes
-and FC23 combined read/write are deliberately unsupported (01) to keep the write
-contract narrow. Unmapped/cross-boundary ranges → 02, invalid command raw values or
-coil encoding → 03, unavailable/unrepresentable telemetry → 04, unknown device → 0B.
-The library performs standard function framing and packet decoding; this is not a fake
-Modbus façade. The register map has no floats, multiword values or signed values.
+Supported data access: FC2 discrete inputs, FC3 holding registers, FC4 input registers,
+FC6/16 single manual-speed writes. FC16 must target the single mapped holding register.
+Input registers and discrete inputs have no Modbus write function; holding addresses at
+the same offsets are unmapped and cannot change telemetry. Coil reads/writes (FC1/5/15),
+mask writes (FC22) and combined read/write (FC23) return illegal function 01 without any
+request mutation. Unmapped/cross-boundary supported-area ranges → 02; invalid command raw
+values → 03; unavailable/unrepresentable telemetry → 04; unknown device → 0B. The library
+performs standard function framing and packet decoding. The map has no floats, multiword
+values or signed values. Only holding 40017 / wire 16 is writable.
 
 Example: canonical/OPC UA flow 16.00 kg/s → input 30001 / address 0 raw 1600 (0x0640).
 Manual 65.00 % → write raw 6500 to holding 40017 / address 16. In AUTO this changes only
@@ -309,15 +351,18 @@ cannot directly set head/flow/pressure or force equipment RUNNING.
 `tests/integration/test_protocols.py` uses real localhost clients for hierarchy, stable
 NodeIds, scalar types, EUInformation, start/end/source/server times, quality, every
 read-only UA tag, invalid type/range/array, request routing, PID response, register
-addressing/scaling/status/identity, wire byte order, invalid coil encoding, invalid
-addresses/values/functions, atomic coil rejection, concurrent network writes, clean
-listener shutdown, minimum-flow prevention, same-scan trip, reset latch and safe shutdown.
+addressing/scaling/status/identity, wire byte order, absent coil/supervisory authority,
+invalid addresses/values/functions, concurrent network writes, clean
+listener shutdown, identity URIs and real data-change subscriptions. The cross-protocol
+safety test uses OPC UA MANUAL/run/100% chiller intent plus Modbus 10% pump speed to
+prevent cooling, 80% to establish permissives, and then zero speed to trip in the same
+scan. OPC UA STOP/reset/restart and safe retained-pump shutdown still pass Phase 2.
 `tests/unit/test_protocol_runtime.py` verifies duplicate rejection, immutable snapshots,
 atomic request validation/concurrent replacement, reset consumption, full-speed numerical
 preflight and exact equality with existing Phase 2 samples for an identical request schedule.
 
 All Phase 1/2 sources and acceptance tests remain unchanged. There is no new controller,
 physics model, alarm workflow, user UI, AI authority, fault injection, persistence or
-hardware. Phase 4 remains planned: an OPC UA subscription gateway, Modbus polling gateway,
-quality normalization, reconnect buffering, store-and-forward and duplicate handling
+hardware. Phase 3 server subscriptions work; Phase 4 remains planned: an OPC UA subscription
+gateway/client, Modbus polling gateway/client, quality normalization, timestamp preservation, reconnect buffering, store-and-forward and duplicate handling
 are deliberately absent. MQTT, databases, historian, twins, AI and hardware remain later.

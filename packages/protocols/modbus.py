@@ -1,6 +1,5 @@
 """P-101 VFD TCP device. Registers are a presentation of canonical tags, never state."""
 
-import struct
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -8,9 +7,6 @@ from pymodbus import ModbusDeviceIdentification
 from pymodbus.constants import ExcCodes
 from pymodbus.datastore import ModbusServerContext
 from pymodbus.exceptions import NoSuchIdException
-from pymodbus.pdu import ModbusPDU
-from pymodbus.pdu.bit_message import WriteSingleCoilRequest
-from pymodbus.pdu.exceptionresponse import ExceptionResponse
 from pymodbus.server import ModbusTcpServer
 from pymodbus.simulator import SimDevice
 
@@ -57,7 +53,6 @@ INPUT_REGISTERS = (
 # Numeric request deliberately lives at 40017, leaving 40001..40006 unmapped:
 # writing an input-register offset as a holding register cannot alias telemetry.
 MANUAL_SPEED_ADDRESS = 16
-COILS = {0: "request.run", 1: "request.reset"}
 
 
 class PumpContext(ModbusServerContext):
@@ -65,7 +60,7 @@ class PumpContext(ModbusServerContext):
 
     No register-memory mirror and no deprecated stock get/setValues store. Empty
     simdevices keeps pymodbus from replacing this external context with SimCore.
-    Restricted to FC 1/2/3/4/5/6/15/16; mask and combined read/write are rejected.
+    Restricted to FC 2/3/4/6/16; coils, mask and combined read/write are rejected.
     """
 
     def __init__(self, runtime: ProtocolRuntime) -> None:
@@ -91,7 +86,7 @@ class PumpContext(ModbusServerContext):
         snapshot = self.runtime.snapshot()
         if count < 1:
             return ExcCodes.ILLEGAL_VALUE
-        if func_code not in (1, 2, 3, 4, 5, 6, 15, 16):
+        if func_code not in (2, 3, 4, 6, 16):
             return ExcCodes.ILLEGAL_FUNCTION
         if func_code == 4:
             if address < 0 or address + count > len(INPUT_REGISTERS):
@@ -101,22 +96,18 @@ class PumpContext(ModbusServerContext):
             except (ValueError, KeyError):
                 return ExcCodes.DEVICE_FAILURE
         if func_code == 2:
-            if address < 0 or address + count > 4:
+            if address < 0 or address + count > 3:
                 return ExcCodes.ILLEGAL_ADDRESS
             state = snapshot["pump.p101.state"]
-            flow = snapshot["permissive.chiller.minimum_flow"]
-            if state.quality != Quality.GOOD or flow.quality != Quality.GOOD:
+            if state.quality != Quality.GOOD:
                 return ExcCodes.DEVICE_FAILURE
             statuses = [state.value == s for s in ("RUNNING", "STARTING", "STOPPING")]
-            statuses.append(flow.value is True)
             return statuses[address : address + count]
         if func_code in (3, 6, 16):
             if address != MANUAL_SPEED_ADDRESS or count != 1:
                 return ExcCodes.ILLEGAL_ADDRESS
             return [Register(address, "pump.p101.manual_request", 0.01).encode(snapshot)]
-        if address < 0 or address + count > len(COILS):
-            return ExcCodes.ILLEGAL_ADDRESS
-        return [snapshot[COILS[i]].value is True for i in range(address, address + count)]
+        return ExcCodes.ILLEGAL_FUNCTION
 
     async def async_setValues(
         self,
@@ -134,31 +125,7 @@ class PumpContext(ModbusServerContext):
                 return ExcCodes.ILLEGAL_VALUE
             self.runtime.write({"pump.p101.manual_request": raw * 0.01})
             return None
-        if func_code in (5, 15):
-            if not values or address < 0 or address + len(values) > len(COILS):
-                return ExcCodes.ILLEGAL_ADDRESS
-            if any(type(v) is not bool for v in values):
-                return ExcCodes.ILLEGAL_VALUE
-            self.runtime.write({COILS[address + i]: v for i, v in enumerate(values)})
-            return None
         return ExcCodes.ILLEGAL_FUNCTION
-
-
-class StrictWriteSingleCoil(WriteSingleCoilRequest):
-    """pymodbus 3.13 decodes every nonzero coil word as True. Enforce FF00/0000."""
-
-    def decode(self, data: bytes) -> None:
-        super().decode(data)
-        self.valid_encoding = struct.unpack(">H", data[2:4])[0] in (0, 0xFF00)
-
-    async def datastore_update(
-        self,
-        context: ModbusServerContext,
-        device_id: int,
-    ) -> ModbusPDU:
-        if not self.valid_encoding:
-            return ExceptionResponse(self.function_code, ExcCodes.ILLEGAL_VALUE)
-        return await super().datastore_update(context, device_id)
 
 
 class ModbusServer:
@@ -181,7 +148,6 @@ class ModbusServer:
             PumpContext(self.runtime),
             address=(self.host, self.port),
             identity=identity,
-            custom_pdu=[StrictWriteSingleCoil],
         )
         await self.server.serve_forever(background=True)
 

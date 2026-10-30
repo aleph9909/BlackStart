@@ -66,3 +66,12 @@ is true and safe STOP pump retention. Cross-protocol tests prove one underlying 
 Default endpoints bind loopback; anonymous plaintext development protocols do not claim
 production PKI, authentication or OT deployment controls. No browser/LLM write integration,
 AI policy, fault laboratory or Phase 4 gateway behavior is implemented. See PROTOCOLS.md.
+
+Supervisory run/stop, reset, mode, setpoint and chiller intent are OPC UA-facing. P-101
+Modbus can request only manual pump speed; its former plant RUN/reset coils and chiller
+permissive input are removed. Cross-protocol acceptance combines OPC UA supervisory
+intent with Modbus low/healthy/zero pump-speed requests; startup prevention, same-scan
+trip, latch and OPC UA reset/restart still pass through unchanged Phase 2 authority.
+Server-side snapshot materialization enables ordinary OPC UA subscriptions without
+adding command authority or a Phase 4 gateway. Notification quality/source times retain
+canonical semantics; server timestamps remain wall UTC. Security posture is unchanged.

@@ -7,6 +7,7 @@ from contextlib import suppress
 from asyncua import ua
 from asyncua.client.client import Client
 from asyncua.common.node import Node
+from asyncua.common.subscription import DataChangeNotif
 from asyncua.ua.uaerrors import UaStatusCodeError
 from pymodbus.client import AsyncModbusTcpClient
 
@@ -16,12 +17,27 @@ from packages.protocols.runtime import ProtocolRuntime
 from services.industrial_protocols.runtime import IndustrialSimulation
 
 
+class SubscriptionProbe:
+    """Observe normal wire notifications in this bounded acceptance demonstration."""
+
+    def __init__(self) -> None:
+        self.values: list[ua.DataValue] = []
+
+    def datachange_notification(
+        self,
+        _node: Node,
+        _value: object,
+        data: DataChangeNotif,
+    ) -> None:
+        self.values.append(data.monitored_item.Value)
+
+
 async def demonstrate(opcua_port: int = 4840, modbus_port: int = 1502) -> None:
     runtime = ProtocolRuntime()
     simulation = IndustrialSimulation(runtime)
     endpoint = f"opc.tcp://127.0.0.1:{opcua_port}/blackstart/"
     async with (
-        OpcUaServer(runtime, endpoint),
+        OpcUaServer(runtime, endpoint) as opcua,
         ModbusServer(runtime, port=modbus_port),
         Client(endpoint) as client,
     ):
@@ -44,11 +60,19 @@ async def demonstrate(opcua_port: int = 4840, modbus_port: int = 1502) -> None:
         mb = AsyncModbusTcpClient("127.0.0.1", port=modbus_port)
         if not await mb.connect():
             raise RuntimeError("Modbus connection failed")
-        task = asyncio.create_task(simulation.run(pace_s=0.005))
+        probe = SubscriptionProbe()
+        subscription = await client.create_subscription(20, probe)
+        handle = await subscription.subscribe_data_change(
+            node("plant.chws.temperature"), queuesize=20
+        )
+        if not isinstance(handle, int):
+            raise TypeError("single monitored-item handle expected")
+        task = asyncio.create_task(
+            simulation.run(pace_s=0.005, publish_snapshot=opcua.publish_snapshot)
+        )
         try:
             print(f"Connected OPC UA {endpoint}, namespace {NAMESPACE_URI}; Modbus device 1")
-            response = await mb.write_coil(0, True, device_id=1)
-            assert not response.isError()
+            await node("request.run").write_value(True)
             await wait_until(400)
             before = await number("plant.chws.temperature")
             flow = await number("pump.p101.flow")
@@ -87,14 +111,23 @@ async def demonstrate(opcua_port: int = 4840, modbus_port: int = 1502) -> None:
                 "Unsafe MANUAL request accepted as intent; "
                 "Phase 2 latched FAULTED and held cooling at zero"
             )
+            good = [dv for dv in probe.values if dv.StatusCode and dv.StatusCode.is_good()]
+            assert len(good) > 2
+            first_time, last_time = good[0].SourceTimestamp, good[-1].SourceTimestamp
+            assert first_time is not None and last_time is not None
+            assert last_time > first_time
+            print(f"Received {len(good)} evolving CHWS subscription notifications with source time")
+            assert (await mb.write_coil(0, True, device_id=1)).exception_code == 1
             print(
                 "PASS: real OPC UA/Modbus reads, setpoint response, shared scaling, "
-                "read-only and hard safety"
+                "subscriptions, read-only and hard safety"
             )
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+            await subscription.unsubscribe(handle)
+            await subscription.delete()
             mb.close()
 
 

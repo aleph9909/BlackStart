@@ -92,8 +92,8 @@ restarts at 820 s, recovers near 7 °C, stops at 1200 s and is OFF at 1209 s.
 CLI time is interval end; an event at 800 s appears in the 801 s row.
 
 The baseline main commit d8ede92d95119528cefb240d52c221e79a802053 includes merged Phase 2
-PR #3 and 271 passing tests (186 Phase 1 plus 85 control cases). Phase 3 adds 32 checks,
-for 303 total. All original checks remain unchanged. Ruff, strict mypy and pytest pass.
+PR #3 and 271 passing tests (186 Phase 1 plus 85 control cases). Phase 3 adds 35 checks,
+for 306 total. All original checks remain unchanged. Ruff, strict mypy and pytest pass.
 
 ## Phase 3 protocol truth
 
@@ -120,14 +120,27 @@ The only writable variables are request.run/reset/mode, control.chws.setpoint (4
 pump.p101.manual_request and chiller.ch01.manual_request (0–100 %). Pending mode/setpoint
 are distinct from applied scan mode/setpoint; PID output is distinct from final command.
 Native scalar types, EUInformation and per-item clean write rejection are tested.
+ApplicationUri `urn:blackstart:server` identifies the application, ProductUri
+`urn:blackstart` the product; the model namespace remains `urn:blackstart:industrial`.
+After each completed canonical publication, orchestration awaits
+`OpcUaServer.publish_snapshot`: asyncua server-side writes materialize full DataValues
+and trigger standard data-change notifications. Canonical read callbacks are restored
+after materialization so pending requests stay fresh for ordinary reads. Real clients
+subscribe to changing CHWS, flow, outlet temperature and manual pump request; values,
+availability transitions and simulation source times agree with canonical snapshots.
+Default StatusValue filtering does not notify constant values for timestamp changes alone.
+No client polling or independent UA model is introduced; the Phase 4 subscriber is deferred.
 
 Modbus: pymodbus >=3.13.1,<3.14, `127.0.0.1:1502`, device 1, P-101 VFD. Input registers
-30001–30006 expose flow/head/DP/final speed/state/owner; discrete inputs 10001–10004 expose
-RUNNING/STARTING/STOPPING/flow proof. Holding 40017 (wire address 16) requests manual pump
-speed (unsigned 0–10000, 0.01 %); coils 00001/00002 (wire 0/1) request supervisory run/reset.
+30001–30006 expose flow/head/DP/final speed/state/owner; discrete inputs 10001–10003 expose
+RUNNING/STARTING/STOPPING. Holding 40017 (wire address 16) requests manual pump speed
+(unsigned 0–10000, 0.01 %), the sole writable device address. Plant RUN/reset coils
+00001/00002 and the chiller flow-permissive input 10004 are removed. The entire coil
+area is unsupported; no local motor-start or pump fault-reset API is invented. OPC UA
+supplies supervisory intent, Modbus supplies device-facing pump intent through the same controller.
 Analog scales are 0.01 engineering units, big-endian bytes, single words. No telemetry
-holding aliases exist. Unsupported mask/combined writes, invalid ranges/addresses and
-nonstandard FC5 Boolean encodings are rejected; real byte-level acceptance is tested.
+holding aliases exist. Unsupported coil/mask/combined access and invalid ranges/addresses
+are rejected; real byte-level acceptance is tested.
 
 Both protocols consume one canonical truth and never import physics or each other.
 Writes only enter `PlantControlRequest`; `PlantController.step` retains sole final
@@ -138,7 +151,7 @@ Network success means accepted intent, not completed action. No AI/browser write
 Source time stays simulated: controls/algebraic observations at interval start, resulting
 inventory temperatures at interval end, request fields at the last completed boundary at
 acceptance. UA SourceTimestamp uses synthetic 2000-01-01 UTC + simulation seconds, while
-ServerTimestamp is wall UTC of the read. Before samples and for zero-flow evaporator
+ServerTimestamp is wall UTC of the read or address-space publication. Before samples and for zero-flow evaporator
 outlet, missing values are UNAVAILABLE (UA BadNoData/Null, Modbus exception 04 if mapped).
 This is minimal model availability, not sensor/stale/communications quality normalization.
 
@@ -257,7 +270,8 @@ Samples are retained in memory. This is not a validated design-grade model.
 
 Phase 3 is a development-only anonymous plaintext local server with narrow tested library
 extensions. No production PKI, trust lifecycle, authentication, OT segmentation or firewall
-policy is implemented. Dynamic OPC UA reads do not promise subscription delivery. Modbus
+policy is implemented. Standard server subscriptions work without guaranteed delivery
+of every scan; reconnect/resubscription and durable queues are deferred. Modbus
 has no per-register source timestamps/quality; UA multi-item writes allow partial success.
 Requests are not durably logged. Phase 4 subscription/polling gateways, normalization,
 reconnect buffering, store-and-forward and duplicate handling remain planned. MQTT,

@@ -213,7 +213,7 @@ def test_setpoint_write_is_a_request_then_pid_and_temperatures_respond():
 def test_modbus_map_scaling_status_identity_and_cross_protocol_truth():
     async def check():
         async with connected() as (runtime, sim, _server, client, mb, ns):
-            assert not (await mb.write_coil(0, True, device_id=1)).isError()
+            await write(client, ns, "request.run", True)
             for _ in range(20):
                 sim.step()
             snapshot = runtime.snapshot()
@@ -227,8 +227,8 @@ def test_modbus_map_scaling_status_identity_and_cross_protocol_truth():
                 else:
                     assert raw * reg.scale == pytest.approx(engineering, abs=reg.scale / 2)
             assert registers.registers[:4] == [1600, 1280, 12557, 8000]
-            bits = await mb.read_discrete_inputs(0, count=4, device_id=1)
-            assert bits.bits[:4] == [True, False, False, True]
+            bits = await mb.read_discrete_inputs(0, count=3, device_id=1)
+            assert bits.bits[:3] == [True, False, False]
             identity = await mb.read_device_information(device_id=1)
             assert b"P101" in identity.information.values()
 
@@ -242,7 +242,7 @@ def test_modbus_manual_register_range_access_address_and_unsupported_functions()
             assert not (await mb.write_register(16, 6500, device_id=1)).isError()
             assert (await mb.read_holding_registers(16, count=1, device_id=1)).registers == [6500]
             assert await node(client, ns, "pump.p101.manual_request").read_value() == 65.0
-            assert not (await mb.write_coil(0, True, device_id=1)).isError()
+            await write(client, ns, "request.run", True)
             sample = sim.step()
             assert sample.control.request.manual_pump.value == 0.65
             assert sample.control.inputs.pump_command.value == 0.65
@@ -256,8 +256,8 @@ def test_modbus_manual_register_range_access_address_and_unsupported_functions()
             assert (await mb.write_register(16, 10001, device_id=1)).exception_code == 3
             assert (await mb.write_registers(16, [5000, 1], device_id=1)).exception_code == 2
             assert (await mb.read_holding_registers(16, count=1, device_id=1)).registers == [6500]
-            assert (await mb.read_discrete_inputs(4, count=1, device_id=1)).exception_code == 2
-            assert (await mb.write_coil(2, True, device_id=1)).exception_code == 2
+            assert (await mb.read_discrete_inputs(3, count=1, device_id=1)).exception_code == 2
+            assert (await mb.write_coil(0, True, device_id=1)).exception_code == 1
             assert (
                 await mb.mask_write_register(address=16, and_mask=0, or_mask=100, device_id=1)
             ).exception_code == 1
@@ -272,7 +272,7 @@ def test_network_manual_requests_cannot_bypass_permissives_trip_latch_or_shutdow
             await write(client, ns, "request.mode", "MANUAL")
             await write(client, ns, "chiller.ch01.manual_request", 100.0)
             await mb.write_register(16, 1000, device_id=1)  # 10%, below 5 kg/s
-            await mb.write_coil(0, True, device_id=1)
+            await write(client, ns, "request.run", True)
             for _ in range(20):
                 sample = sim.step()
                 assert sample.control.inputs.chiller_command.value == 0
@@ -289,21 +289,20 @@ def test_network_manual_requests_cannot_bypass_permissives_trip_latch_or_shutdow
             assert tripped.physical.transition.observations.chiller.cooling_power_w == 0
             assert await node(client, ns, "alarm.chiller_tripped").read_value() is True
             await mb.write_register(16, 8000, device_id=1)
-            await mb.write_coil(
-                1, True, device_id=1
-            )  # reset while run remains true is denied by Phase 2
+            await write(client, ns, "request.reset", True)  # RUN still prevents reset
             assert sim.step().control.state.chiller.state.value == "FAULTED"
-            assert (await mb.read_coils(1, count=1, device_id=1)).bits[0] is False
-            await mb.write_coils(0, [False, True], device_id=1)  # atomic STOP + reset
+            assert await node(client, ns, "request.reset").read_value() is False
+            await write(client, ns, "request.run", False)
+            await write(client, ns, "request.reset", True)
             assert sim.step().control.state.chiller.state.value == "OFF"
             for _ in range(12):
                 sim.step()
-            await mb.write_coil(0, True, device_id=1)
+            await write(client, ns, "request.run", True)
             for _ in range(20):
                 sim.step()
             assert runtime.snapshot()["chiller.ch01.command"].value == 100
             # Atomic STOP then zero speed request, consumed together next scan.
-            await mb.write_coil(0, False, device_id=1)
+            await write(client, ns, "request.run", False)
             await mb.write_register(16, 0, device_id=1)
             stop = sim.step()
             assert stop.control.pump_owner == "SEQUENCE"
@@ -331,7 +330,7 @@ def test_opcua_pump_write_trips_in_same_scan_and_auto_keeps_ownership():
     asyncio.run(check())
 
 
-def test_modbus_wire_byte_order_and_invalid_coil_encoding():
+def test_modbus_wire_byte_order_and_absent_coil_area():
     async def request(port_number, pdu):
         import struct
 
@@ -358,10 +357,10 @@ def test_modbus_wire_byte_order_and_invalid_coil_encoding():
             # FC4 input 30001 / wire address 0: raw flow=1600=0x0640, high byte first.
             assert await request(mb_port, b"\x04\x00\x00\x00\x01") == b"\x04\x02\x06\x40"
             before = runtime.snapshot()
-            assert await request(mb_port, b"\x05\x00\x00\x12\x34") == b"\x85\x03"
+            assert await request(mb_port, b"\x05\x00\x00\x12\x34") == b"\x85\x01"
             assert runtime.snapshot() == before
-            # FC15 crossing the last coil is rejected atomically.
-            assert await request(mb_port, b"\x0f\x00\x01\x00\x02\x01\x03") == b"\x8f\x02"
+            # Entire coil area is unsupported, including removed plant RUN/reset addresses.
+            assert await request(mb_port, b"\x0f\x00\x01\x00\x02\x01\x03") == b"\x8f\x01"
             assert runtime.snapshot() == before
 
     asyncio.run(check())
@@ -372,9 +371,11 @@ def test_live_network_writes_during_scans_are_coherent_and_service_cancels_clean
 
     async def check():
         async with connected() as (runtime, sim, _server, client, mb, ns):
-            task = asyncio.create_task(sim.run(pace_s=0.001))
+            task = asyncio.create_task(
+                sim.run(pace_s=0.001, publish_snapshot=_server.publish_snapshot)
+            )
             try:
-                await mb.write_coil(0, True, device_id=1)
+                await write(client, ns, "request.run", True)
                 for value in (45.0, 55.0, 65.0, 75.0):
                     await asyncio.gather(
                         write(client, ns, "control.chws.setpoint", 8.0),
@@ -396,5 +397,152 @@ def test_live_network_writes_during_scans_are_coherent_and_service_cancels_clean
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
+
+    asyncio.run(check())
+
+
+def test_opcua_identity_separates_application_from_information_namespace():
+    async def check():
+        async with connected() as (_runtime, _sim, _server, client, _mb, ns):
+            endpoints = await client.get_endpoints()
+            for endpoint in endpoints:
+                assert endpoint.Server.ApplicationUri == "urn:blackstart:server"
+                assert endpoint.Server.ProductUri == "urn:blackstart"
+                assert endpoint.Server.ApplicationType == ua.ApplicationType.Server
+                assert endpoint.SecurityMode == ua.MessageSecurityMode.None_
+                assert [p.TokenType for p in endpoint.UserIdentityTokens] == [
+                    ua.UserTokenType.Anonymous
+                ]
+            assert (await client.get_namespace_array())[ns] == NAMESPACE_URI
+
+    asyncio.run(check())
+
+
+def test_p101_has_no_coils_or_supervisory_write_authority():
+    async def check():
+        async with connected() as (runtime, _sim, _server, _client, mb, _ns):
+            before = runtime.snapshot()
+            for address in (0, 1, 2, 16):
+                assert (await mb.read_coils(address, count=1, device_id=1)).exception_code == 1
+                assert (await mb.write_coil(address, True, device_id=1)).exception_code == 1
+                assert (
+                    await mb.write_coils(address, [True, True], device_id=1)
+                ).exception_code == 1
+            assert runtime.snapshot() == before
+            assert (await mb.read_discrete_inputs(3, count=1, device_id=1)).exception_code == 2
+            assert (
+                await mb.readwrite_registers(
+                    read_address=16,
+                    read_count=1,
+                    write_address=16,
+                    values=[5000],
+                    device_id=1,
+                )
+            ).exception_code == 1
+            assert runtime.snapshot() == before
+
+    asyncio.run(check())
+
+
+def test_real_opcua_subscription_receives_canonical_scan_values_quality_and_source_time():
+    class Handler:
+        def __init__(self):
+            self.queue = asyncio.Queue()
+
+        def datachange_notification(self, changed_node, _value, data):
+            self.queue.put_nowait((changed_node.nodeid.Identifier, data.monitored_item.Value))
+
+    async def check():
+        async with connected(publish=False) as (runtime, sim, server, client, mb, ns):
+            names = (
+                "plant.chws.temperature",
+                "pump.p101.flow",
+                "chiller.ch01.leaving_temperature",
+                "pump.p101.manual_request",
+            )
+            handler = Handler()
+            subscription = await client.create_subscription(10, handler)
+            handles = await subscription.subscribe_data_change(
+                [node(client, ns, name) for name in names],
+                queuesize=20,
+                sampling_interval=1,
+            )
+            expected = {}
+
+            async def present(snapshot):
+                for name in names:
+                    tag = snapshot[name]
+                    expected[name, tag.simulation_time_s, tag.quality] = tag.value
+                await server.publish_snapshot(snapshot)
+
+            try:
+                # Real initial monitored-item notifications preserve missing model values.
+                async with asyncio.timeout(5):
+                    initial = [await handler.queue.get() for _ in names]
+                assert {name for name, _ in initial} == set(names)
+                for name, dv in initial:
+                    tag = runtime.snapshot()[name]
+                    assert dv.StatusCode.is_good() == (tag.quality == Quality.GOOD)
+                    assert dv.Value.Value == tag.value
+                    assert dv.SourceTimestamp == SIMULATION_EPOCH
+
+                await write(client, ns, "request.mode", "MANUAL")
+                await write(client, ns, "request.run", True)
+                await sim.run(pace_s=0.02, steps=4, publish_snapshot=present)
+                assert not (await mb.write_register(16, 6500, device_id=1)).isError()
+                await sim.run(pace_s=0.02, steps=4, publish_snapshot=present)
+
+                received = []
+                # Waiting for the final CHWS notification proves updates, not just initial values.
+                async with asyncio.timeout(5):
+                    while True:
+                        name, dv = await handler.queue.get()
+                        received.append((name, dv))
+                        if name == "plant.chws.temperature" and dv.SourceTimestamp == (
+                            SIMULATION_EPOCH + timedelta(seconds=8)
+                        ):
+                            break
+                # Include any later callbacks from the same publication batch.
+                while not handler.queue.empty():
+                    received.append(handler.queue.get_nowait())
+                for name, dv in received:
+                    time_s = (dv.SourceTimestamp - SIMULATION_EPOCH).total_seconds()
+                    assert dv.StatusCode.is_good()
+                    assert dv.Value.Value == expected[name, time_s, Quality.GOOD]
+                    assert dv.ServerTimestamp.year >= 2026
+                temperatures = [dv for name, dv in received if name == names[0]]
+                assert len(temperatures) >= 3
+                assert len({dv.Value.Value for dv in temperatures}) >= 3
+                assert [dv.SourceTimestamp for dv in temperatures] == sorted(
+                    dv.SourceTimestamp for dv in temperatures
+                )
+                flow = [
+                    (dv.Value.Value, dv.SourceTimestamp)
+                    for name, dv in received
+                    if name == names[1]
+                ]
+                assert (16.0, SIMULATION_EPOCH) in flow
+                assert any(
+                    value == pytest.approx(13.0)
+                    and stamp == SIMULATION_EPOCH + timedelta(seconds=4)
+                    for value, stamp in flow
+                )
+                requests = [dv for name, dv in received if name == "pump.p101.manual_request"]
+                assert any(
+                    dv.Value.Value == 65.0
+                    and dv.SourceTimestamp == (SIMULATION_EPOCH + timedelta(seconds=4))
+                    for dv in requests
+                )
+                # Both read and subscription paths present the same canonical end/start times.
+                for name in names:
+                    dv = await node(client, ns, name).read_data_value()
+                    tag = runtime.snapshot()[name]
+                    assert dv.Value.Value == tag.value
+                    assert dv.SourceTimestamp == SIMULATION_EPOCH + timedelta(
+                        seconds=tag.simulation_time_s
+                    )
+            finally:
+                await subscription.unsubscribe(handles)
+                await subscription.delete()
 
     asyncio.run(check())
