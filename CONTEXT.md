@@ -2,10 +2,10 @@
 
 ## Current phase
 
-**Phase 2 — Industrial controls is implemented.** Future capabilities belong in ROADMAP.md.
-BlackStart is a local deterministic, dependency-free Python 3.12+ chilled-water learning
-model. Phase 1 physics remains unchanged; Phase 2 adds sampled PID, equipment sequencing,
-modes, permissives, hard interlocks and a small alarm engine outside physics.
+**Phase 3 — Industrial protocols is implemented.** Future capabilities belong in ROADMAP.md.
+BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
+physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
+tag model, real OPC UA and one P-101 Modbus TCP server using asyncua and pymodbus.
 
 ## Authoritative runtime
 
@@ -18,7 +18,7 @@ and emits `ControlledSample(physical, control)`.
 
 The constant, Phase 1 acceptance and optional proportional demonstrations retain
 `run_simulation` and their original interfaces. Physics imports no controls and never
-reads wall-clock time. There is no network or external infrastructure.
+reads wall-clock time. Industrial networking is a separate local orchestration path below.
 
 ## Physical truth and units
 
@@ -91,12 +91,63 @@ near 7 °C, trips at 800 s when MANUAL commands zero pump speed, resets at 810 s
 restarts at 820 s, recovers near 7 °C, stops at 1200 s and is OFF at 1209 s.
 CLI time is interval end; an event at 800 s appears in the 801 s row.
 
-271 tests retain all 186 Phase 1 checks and add 85 controls/PID/scenario/CLI cases.
-Tests cover fixed-pump PID dynamics, overload, saturation recovery, 0.25/0.5/1/2 s samples,
-state transitions, mode transfer, hard authority, alarms, reset, determinism and timing.
-Shutdown regressions prove held pump authority, atomic MANUAL zero-command STOP,
-AUTO/nonzero-MANUAL STOP, fallback validation and actual circulation loss during rundown.
-Ruff, strict mypy and pytest are required quality gates.
+The baseline main commit d8ede92d95119528cefb240d52c221e79a802053 includes merged Phase 2
+PR #3 and 271 passing tests (186 Phase 1 plus 85 control cases). Phase 3 adds 32 checks,
+for 303 total. All original checks remain unchanged. Ruff, strict mypy and pytest pass.
+
+## Phase 3 protocol truth
+
+`packages/protocols/tags.py` owns 41 unique canonical definitions: scalar type, unit,
+access, meaning, source/target, classification and simulation timestamp basis. `TagValue`
+contains value, simulation seconds and GOOD/UNAVAILABLE. `ProtocolRuntime.publish` accepts
+the physical/control components of a completed `ControlledSample` without importing a
+service into a package. It projects an immutable snapshot and accepts validated atomic
+updates to one pending `PlantControlRequest`; it cannot mutate physical/control state.
+
+`python -m services.industrial_protocols` composes unchanged controls/physics, fixed-step
+clock and both real servers in one asyncio event loop. A scan contains no await; only
+orchestration sleeps for wall pacing. Full-speed timestep preflight protects future valid
+manual writes. Short synchronous locking protects bridge snapshot/request replacement.
+Concurrent writes preserve unrelated request fields; same-field conflicts use arrival
+order. Identical scan-boundary requests reproduce exact Phase 2 samples. Network arrivals
+are not themselves a deterministic schedule.
+
+OPC UA: asyncua >=2.0.1,<2.1, `opc.tcp://127.0.0.1:4840/blackstart/`, project namespace
+`urn:blackstart:industrial`. Variables have deterministic canonical-name string NodeIds;
+objects group Plant/ChilledWaterLoop/Supply/Return, Equipment/Pump_P101/Chiller_CH01,
+Controls/CHWS_Temperature_Control, Safety/Permissives/Interlocks/Alarms and System/Simulation.
+The only writable variables are request.run/reset/mode, control.chws.setpoint (4–20 °C),
+pump.p101.manual_request and chiller.ch01.manual_request (0–100 %). Pending mode/setpoint
+are distinct from applied scan mode/setpoint; PID output is distinct from final command.
+Native scalar types, EUInformation and per-item clean write rejection are tested.
+
+Modbus: pymodbus >=3.13.1,<3.14, `127.0.0.1:1502`, device 1, P-101 VFD. Input registers
+30001–30006 expose flow/head/DP/final speed/state/owner; discrete inputs 10001–10004 expose
+RUNNING/STARTING/STOPPING/flow proof. Holding 40017 (wire address 16) requests manual pump
+speed (unsigned 0–10000, 0.01 %); coils 00001/00002 (wire 0/1) request supervisory run/reset.
+Analog scales are 0.01 engineering units, big-endian bytes, single words. No telemetry
+holding aliases exist. Unsupported mask/combined writes, invalid ranges/addresses and
+nonstandard FC5 Boolean encodings are rejected; real byte-level acceptance is tested.
+
+Both protocols consume one canonical truth and never import physics or each other.
+Writes only enter `PlantControlRequest`; `PlantController.step` retains sole final
+command authority, mode ownership, sequencing, hard flow/pump/trip checks, trip latch
+and shutdown retention. Reset is a one-scan pulse and still requires STOP plus later START.
+Network success means accepted intent, not completed action. No AI/browser write path exists.
+
+Source time stays simulated: controls/algebraic observations at interval start, resulting
+inventory temperatures at interval end, request fields at the last completed boundary at
+acceptance. UA SourceTimestamp uses synthetic 2000-01-01 UTC + simulation seconds, while
+ServerTimestamp is wall UTC of the read. Before samples and for zero-flow evaporator
+outlet, missing values are UNAVAILABLE (UA BadNoData/Null, Modbus exception 04 if mapped).
+This is minimal model availability, not sensor/stale/communications quality normalization.
+
+The real-client demonstration starts both servers, proves shared pump values, changes
+CHWS 7→8 °C (about 6.986→8.005 °C after settling), rejects telemetry writes, and proves
+unsafe MANUAL intent cannot energize the chiller. Real integration checks also prove
+startup/shutdown, stable browse identities/types/units/times, invalid writes, same-scan
+trip, reset latch, orderly shutdown and concurrent network access. See PROTOCOLS.md and
+ADR-0004 for the full contract, register map and reproducible commands.
 
 ## Engineering operating principles for agents and PR review
 
@@ -204,7 +255,10 @@ derivative filter, alarm acknowledgement or independent slower control scheduler
 Anti-windup addresses command saturation, not estimated physical capacity limitation.
 Samples are retained in memory. This is not a validated design-grade model.
 
-Phase 3 may add industrial protocols with documented tag/register access, observing and
-requesting the established controller boundary rather than bypassing safety. OPC UA,
-Modbus, MQTT, edge services, persistence, fault laboratory, twins, AI, hardware and UI
-remain unimplemented.
+Phase 3 is a development-only anonymous plaintext local server with narrow tested library
+extensions. No production PKI, trust lifecycle, authentication, OT segmentation or firewall
+policy is implemented. Dynamic OPC UA reads do not promise subscription delivery. Modbus
+has no per-register source timestamps/quality; UA multi-item writes allow partial success.
+Requests are not durably logged. Phase 4 subscription/polling gateways, normalization,
+reconnect buffering, store-and-forward and duplicate handling remain planned. MQTT,
+persistence, fault laboratory, twins, AI, hardware and UI remain unimplemented.

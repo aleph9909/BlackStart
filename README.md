@@ -4,7 +4,7 @@ BlackStart is intended to become a simulated industrial cooling plant and physic
 laboratory combining process simulation, controls, industrial protocols, edge telemetry,
 fault injection, digital twins, and constrained AI operations.
 
-**Current phase: Phase 2 — Industrial controls, implemented.**
+**Current phase: Phase 3 — Industrial protocols, implemented.**
 
 Today it runs a deterministic simplified chilled-water plant with:
 
@@ -17,7 +17,9 @@ Today it runs a deterministic simplified chilled-water plant with:
 - deterministic CHWS PID, equipment sequencing, AUTO/MANUAL ownership, hard interlocks and alarms;
 - the retained Phase 0 proportional controller as an optional chiller-only demo;
 - conservation, directionality, determinism, equipment, numerical-boundary, and CLI tests;
-- `ruff`, `mypy`, `pytest`, and GitHub Actions CI, with no runtime dependencies.
+- one protocol-neutral tag snapshot, a real browsable OPC UA server and a P-101 Modbus TCP device;
+- validated protocol requests through Phase 2 authority, read-only telemetry and real network tests;
+- `ruff`, `mypy`, `pytest`, and GitHub Actions CI; asyncua and pymodbus are runtime dependencies.
 
 This is an understandable engineering learning model, not a design-grade simulator.
 Later functionality remains in [ROADMAP.md](ROADMAP.md).
@@ -117,8 +119,31 @@ in the CLI are interval-end values. Equipment states, mode, PID SP/PV/output, fi
 commands, flow and active alarms are visible. State/alarm/load changes print immediately.
 
 See [CONTROLS.md](docs/CONTROLS.md) for equations, typed interfaces, timing, safety matrix,
-mode transfer, alarm definitions, measured results and limitations. No Phase 3 protocol
-or later-phase functionality is introduced.
+mode transfer, alarm definitions, measured results and limitations. This original
+controls demonstration remains unchanged by Phase 3.
+
+## Industrial protocol service
+
+```bash
+python -m services.industrial_protocols
+# Separate self-contained real-client acceptance demonstration (service stopped):
+python -m services.industrial_protocols.demo
+```
+
+OPC UA defaults to `opc.tcp://127.0.0.1:4840/blackstart/`, namespace
+`urn:blackstart:industrial`, with stable canonical-name string NodeIds and Plant,
+Equipment, Controls, Safety and System objects. Modbus TCP defaults to `127.0.0.1:1502`,
+device ID 1 (P-101 VFD). The plant initially requests STOP. Six canonical request fields
+are writable through OPC UA; Modbus writes manual pump speed at 40017 (wire address 16)
+and supervisory run/reset coils at 00001/00002 (wire addresses 0/1). Telemetry stays read-only.
+
+Both adapters share immutable canonical snapshots. Accepted writes enter the existing
+`PlantControlRequest` path; Phase 2 still owns sequencing, modes, interlocks and final
+physical commands. Source timestamps preserve simulation time; server timestamps are
+wall time. The live service paces only orchestration; deterministic physics is unchanged.
+This is a local development server with anonymous plaintext protocols, not production
+OT security. Phase 4 remains planned. See [PROTOCOLS.md](docs/PROTOCOLS.md) for every tag,
+register, conversion, access rule, timestamp, quality and demo instruction.
 
 ## Quality gates
 
@@ -148,12 +173,16 @@ docs/
     ADR-0001-phase-0-boundaries.md
     ADR-0002-independent-physical-plant.md
     ADR-0003-phase-2-control-authority.md
+    ADR-0004-industrial-protocol-boundary.md
 packages/
   domain/           # typed SI inputs, state, observations, transitions, and clock
   physics/          # pump.py, hydraulic_loop.py, chiller.py, chilled_water.py
   control/          # PID, equipment, models, alarms, plant controller, proportional demo
+  protocols/        # canonical tags/runtime and separate real OPC UA / Modbus adapters
 services/simulator/ # runner.py, controlled.py, scenarios.py, __main__.py
+services/industrial_protocols/ # live orchestration, CLI and real-client demonstration
 tests/unit/
+tests/integration/  # real localhost industrial protocol acceptance
 ```
 
 See [CONTEXT.md](CONTEXT.md) for current truth, [PHYSICS.md](docs/PHYSICS.md) for equations,

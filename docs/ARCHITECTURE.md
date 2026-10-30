@@ -69,8 +69,9 @@ whole-plant validity rule or protection action.
 
 ## Scope
 
-No network interfaces or external infrastructure participate. Later protocol,
-telemetry, database, fault, twin and AI boundaries remain future work in `ROADMAP.md`.
+The original direct-physics experiments require no networking. Phase 3 industrial
+networking is composed separately below; telemetry gateways, databases, faults, twins
+and AI remain future work in `ROADMAP.md`.
 The Phase 1 scheduled input experiment introduces no equipment state machine; the separate
 Phase 2 controlled runner does.
 
@@ -104,3 +105,30 @@ MANUAL speed reduction remove capacity in the same interval. Hold commands throu
 physics, then store end state/flow for the next scan. `ControlledSample` contains both
 `SimulationSample` and `PlantControlOutput`; control memory never enters `PlantState`.
 See [CONTROLS.md](CONTROLS.md) and ADR-0003 for equations, timing and measured evidence.
+
+## Phase 3 protocol boundary
+
+`services/industrial_protocols/runtime.py` composes the unchanged control/physical scan,
+clock, shared `ProtocolRuntime` and two isolated adapters. A completed `ControlledSample`
+publishes its physical/control components into canonical `TagValue`s. A protocol can
+only update pending typed request fields, consumed at the next scan. It cannot update
+control memory, final physical inputs, plant state, permissives, interlocks or alarms.
+
+```mermaid
+flowchart TD
+    UA["OPC UA adapter"] --> Bridge["Canonical snapshot and pending request"]
+    MB["P-101 Modbus adapter"] --> Bridge
+    Bridge -->|"PlantControlRequest"| Control["Phase 2 final control authority"]
+    Control -->|"Final PlantInputs"| Physics["Phase 1 physics"]
+    Physics --> Sample["Completed controlled sample"]
+    Control --> Sample
+    Sample -->|"Publish components"| Bridge
+```
+
+Packages/protocols imports domain/control types but never physics, services, or the other
+adapter. There is no node/register mirror outside the canonical snapshot. The live scan
+is synchronous within one event loop; short bridge locks guard atomic immutable
+replacement. Real network reads/writes interleave only between scans. Wall pacing remains
+outside controls/physics; identical scan-boundary requests reproduce Phase 2 results.
+See PROTOCOLS.md and ADR-0004 for native types, simulation/source/server timestamps,
+minimal availability, authority rules, library extension seams and Phase 4 deferrals.
