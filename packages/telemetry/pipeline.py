@@ -78,6 +78,20 @@ class TelemetryPipeline:
 
     async def _write(self) -> None:
         failures = 0
+        # Observe the durable backlog even in outbox-only mode with MQTT unavailable.
+        # This database lifecycle is independent of whether an MQTT session can open.
+        while True:
+            try:
+                self.database_health.attempting()
+                await self.repository.initialize()
+                self.publisher.pending_outbox = await self.repository.pending_count()
+                self.database_health.connected()
+                failures = 0
+                break
+            except DB_ERRORS as error:
+                self.database_health.failed(error)
+                failures += 1
+                await asyncio.sleep(self.repository.config.backoff.delay(failures))
         while True:
             if self._current is None:
                 try:
@@ -93,6 +107,7 @@ class TelemetryPipeline:
                 self.stored_events += int(inserted)
                 self.duplicate_events += int(not inserted)
                 self._current = None
+                self.publisher.pending_outbox = await self.repository.pending_count()
                 failures = 0
             except DB_ERRORS as error:
                 self.database_health.failed(error)

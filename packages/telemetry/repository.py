@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.resources import files
@@ -84,7 +87,7 @@ class TelemetryRepository:
                 )
             assert self.pool is not None
             async with (
-                self.pool.acquire(timeout=self.config.timeout_s) as connection,
+                self._connection(initializing=True) as connection,
                 connection.transaction(),
             ):
                 # Migration DDL/checksum updates serialize across service instances.
@@ -113,10 +116,32 @@ class TelemetryRepository:
                     )
             self._initialized = True
 
-    def _pool(self) -> asyncpg.Pool[asyncpg.Record]:
-        if not self._initialized or self.pool is None:
+    @asynccontextmanager
+    async def _connection(
+        self, *, initializing: bool = False
+    ) -> AsyncIterator[asyncpg.pool.PoolConnectionProxy[asyncpg.Record]]:
+        if self.pool is None or (not self._initialized and not initializing):
             raise RuntimeError("repository must be initialized")
-        return self.pool
+        try:
+            async with self.pool.acquire(timeout=self.config.timeout_s) as connection:
+                try:
+                    yield connection
+                except BaseException:
+                    # Never recycle a lease interrupted by an error/cancellation. In
+                    # particular asyncpg can retain a corrupt protocol state after
+                    # server termination (upstream issue MagicStack/asyncpg#1069).
+                    with suppress(asyncpg.InterfaceError):
+                        connection.terminate()
+                    raise
+        except asyncpg.InternalClientError as error:
+            # This specific driver protocol failure is a lost connection, not a
+            # SQL/data error. Other internal/programming failures still surface.
+            if re.fullmatch(
+                r"cannot switch to state \d+; another operation \(\d+\) is in progress",
+                str(error),
+            ):
+                raise ConnectionError("PostgreSQL protocol connection invalidated") from error
+            raise
 
     async def store(self, record: TelemetryRecord) -> bool:
         payload = serialize(record)
@@ -124,7 +149,7 @@ class TelemetryRepository:
         double, boolean, text = typed_values(record)
         metadata = record.metadata
         async with (
-            self._pool().acquire(timeout=self.config.timeout_s) as connection,
+            self._connection() as connection,
             connection.transaction(),
         ):
             inserted = await connection.fetchval(
@@ -171,36 +196,43 @@ class TelemetryRepository:
 
     async def pending(self, limit: int) -> list[OutboxEntry]:
         count("outbox batch", limit, 1024)
-        rows = await self._pool().fetch(
-            "SELECT id, topic, payload FROM mqtt_outbox "
-            "WHERE published_at IS NULL ORDER BY id LIMIT $1",
-            limit,
-        )
+        async with self._connection() as connection:
+            rows = await connection.fetch(
+                "SELECT id, topic, payload FROM mqtt_outbox "
+                "WHERE published_at IS NULL ORDER BY id LIMIT $1",
+                limit,
+            )
         return [OutboxEntry(_integer(r, "id"), _text(r, "topic"), _bytes(r)) for r in rows]
 
     async def pending_count(self) -> int:
-        row = await self._pool().fetchrow(
-            "SELECT count(*) AS count FROM mqtt_outbox WHERE published_at IS NULL"
-        )
+        async with self._connection() as connection:
+            row = await connection.fetchrow(
+                "SELECT count(*) AS count FROM mqtt_outbox WHERE published_at IS NULL"
+            )
         assert row is not None
         return _integer(row, "count")
 
     async def begin_attempt(self, entry: OutboxEntry) -> None:
-        await self._pool().execute(
-            "UPDATE mqtt_outbox SET attempt_count = attempt_count + 1 WHERE id = $1", entry.id
-        )
+        async with self._connection() as connection:
+            await connection.execute(
+                "UPDATE mqtt_outbox SET attempt_count = attempt_count + 1 WHERE id = $1", entry.id
+            )
 
     async def failed_attempt(self, entry: OutboxEntry, error: Exception) -> None:
-        await self._pool().execute(
-            "UPDATE mqtt_outbox SET last_error = $2 WHERE id = $1", entry.id, type(error).__name__
-        )
+        async with self._connection() as connection:
+            await connection.execute(
+                "UPDATE mqtt_outbox SET last_error = $2 WHERE id = $1",
+                entry.id,
+                type(error).__name__,
+            )
 
     async def published(self, entry: OutboxEntry) -> None:
-        await self._pool().execute(
-            "UPDATE mqtt_outbox SET published_at = clock_timestamp(), last_error = NULL "
-            "WHERE id = $1",
-            entry.id,
-        )
+        async with self._connection() as connection:
+            await connection.execute(
+                "UPDATE mqtt_outbox SET published_at = clock_timestamp(), last_error = NULL "
+                "WHERE id = $1",
+                entry.id,
+            )
 
     async def _history(
         self, where: str, arguments: list[object], limit: int, *, latest: bool = False
@@ -209,13 +241,14 @@ class TelemetryRepository:
         arguments.append(limit)
         # where/order are internal SQL fragments; caller values always remain parameters.
         order = "DESC" if latest else "ASC"
-        rows = await self._pool().fetch(
-            "SELECT e.id, e.ingested_at, o.payload FROM telemetry_events e "
-            "JOIN mqtt_outbox o USING (event_id) WHERE "
-            + where
-            + f" ORDER BY e.observed_timestamp {order}, e.id {order} LIMIT ${len(arguments)}",
-            *arguments,
-        )
+        async with self._connection() as connection:
+            rows = await connection.fetch(
+                "SELECT e.id, e.ingested_at, o.payload FROM telemetry_events e "
+                "JOIN mqtt_outbox o USING (event_id) WHERE "
+                + where
+                + f" ORDER BY e.observed_timestamp {order}, e.id {order} LIMIT ${len(arguments)}",
+                *arguments,
+            )
         result = []
         for row in rows:
             ingested: object = row["ingested_at"]

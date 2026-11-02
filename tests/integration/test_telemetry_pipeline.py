@@ -326,6 +326,7 @@ def test_broker_outage_keeps_database_ingest_and_drains_after_reconnect(tmp_path
             for index in range(5):
                 pipeline.accept(sample(index))
             await eventually(lambda: pipeline.health.stored_events == 5)
+            await eventually(lambda: pipeline.health.pending_outbox == 5)
             assert await fixture.repo.pending_count() == 5
             await fixture.broker.start()
             await eventually(lambda: pipeline.health.published_records == 5)
@@ -497,3 +498,44 @@ def test_full_stack_phase1_to_phase5_and_independent_sink_outages():
     result = asyncio.run(demonstrate())
     assert result.history_rows >= 2 and result.mqtt_sources == 2
     assert result.mqtt_connections >= 2 and result.database_failures > 0
+
+
+def test_database_restart_under_concurrent_ingest_and_outbox_queries(tmp_path):
+    async def check():
+        async with (
+            lab(tmp_path) as fixture,
+            TelemetryPipeline(
+                fixture.config, fixture.mqtt, PipelineConfig(publish_interval_s=0.01)
+            ) as pipeline,
+        ):
+
+            async def produce():
+                for index in range(200):
+                    pipeline.accept(sample(index))
+                    await asyncio.sleep(0.005)
+
+            producer = asyncio.create_task(produce())
+            try:
+                await eventually(lambda: pipeline.health.stored_events >= 10)
+                for _ in range(2):
+                    failures = pipeline.health.database.failures
+                    await fixture.db.stop()
+                    await eventually(
+                        lambda failures=failures: pipeline.health.database.failures > failures
+                    )
+                    await fixture.db.start()
+                    await eventually(lambda: pipeline.health.database.state == SinkState.CONNECTED)
+                await producer
+                await eventually(
+                    lambda: pipeline.health.stored_events + pipeline.health.duplicate_events >= 200
+                )
+                assert pipeline.health.ingress_dropped == 0
+                assert (
+                    await fixture.repo.pool.fetchval("SELECT count(*) FROM telemetry_events") == 200
+                )
+            finally:
+                if not producer.done():
+                    producer.cancel()
+                await asyncio.gather(producer, return_exceptions=True)
+
+    asyncio.run(check())
