@@ -2,7 +2,8 @@
 
 ## Current phase
 
-**Phase 4 — Edge gateway is implemented.** Future capabilities belong in ROADMAP.md.
+**Phase 5 — MQTT + persistence is under acceptance validation.** Phase 4 is merged.
+Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
 tag model, real OPC UA and one P-101 Modbus TCP server using asyncua and pymodbus.
@@ -205,6 +206,22 @@ restarting the gateway. Real tests prove six request fields unchanged and only M
 read function codes, plus cross-protocol quantization and shutdown during a pending
 transaction. Architectural tests forbid edge imports of runtime/server/control/physics
 and write operations. See EDGE_GATEWAY.md and ADR-0005 for the complete contract.
+
+## Phase 5 implementation under acceptance
+
+The base main commit b1658728fc1d23bca39af2ec1d97837532998039 merges Phase 4 PR #5,
+with 357 baseline tests passing before this work. `packages/telemetry` now consumes only
+Phase 4 records, atomically stores typed observations and MQTT outbox entries in PostgreSQL,
+and publishes committed entries via MQTT 5/QoS 1 without retained telemetry or command topics.
+Canonical-name/source-suffix topics retain dual-protocol observations. Event IDs remain
+Phase 4 replay identities, not globally unique process-independent identifiers.
+
+The pipeline preserves schema v1 JSON, quality, native source/observed clocks and raw
+metadata; no physics, controls or acquisition implementation changes. Bounded drop-oldest
+ingress and configurable retries protect acquisition from sink outages. Migration 0001,
+query methods, health, publisher restart and outage tests are implemented. Real PostgreSQL
+acceptance is pending CI validation; this workspace cannot run PostgreSQL as non-root.
+Do not describe Phase 5 acceptance as complete until the real-service gates pass.
 
 ## Engineering operating principles for agents and PR review
 

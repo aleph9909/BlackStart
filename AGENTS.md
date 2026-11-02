@@ -79,9 +79,21 @@ Permanent engineering instructions for contributors and coding agents working on
 - Sources own independent health/reconnect lifecycle; fresh UA sessions rebuild monitored items.
 - Keep output FIFO and dedupe memory bounded, with visible drop/duplicate/eviction counters.
 - Retain distinct protocol observations and legitimate repeated values at new observation times.
-- Gateway output is an async normalized-record boundary; do not add Phase 5 MQTT,
-  persistence, disk spooling or later observability/fault/AI/UI functionality.
+- Gateway output is an async normalized-record boundary; Phase 5 transport/persistence
+  must consume it without acquisition internals or command authority.
 - Document the record schema, clocks, quality, retry and replay limits in EDGE_GATEWAY.md.
+
+## Phase 5 telemetry invariants
+
+- Consume Phase 4 TelemetryRecord through its async interface; never bypass acquisition.
+- MQTT is telemetry-only, with no subscriptions/command ingestion or plant write path.
+- Reuse schema v1, canonical identities, types/units/classification, quality and source/observed clocks.
+- Atomically commit typed telemetry and outbox intent before MQTT publication; mark only after QoS 1 acknowledgement.
+- Preserve event_id replay idempotency and its process/source-generation limitations; never claim end-to-end exactly-once.
+- Keep ingress bounded/drop-counted. PostgreSQL commit is the durability boundary; DB outages beyond memory capacity lose records explicitly.
+- Retry only transient infrastructure failures; schema/auth/data/programming errors must surface.
+- Use real PostgreSQL/Mosquitto acceptance, including restart/outage/rollback, and package versioned SQL migrations.
+- Phase 6 observability, dashboards and all later fault/twin/AI/UI/hardware functionality remain out of scope.
 
 ## Engineering conventions
 
