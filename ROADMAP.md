@@ -33,14 +33,18 @@ manual pump speed as the sole writable device value, no supervisory coils, and d
 scaling and exceptions. Writes route
 only through existing Phase 2 requests, preserving all hard authority. Local live service,
 real-client acceptance demonstration, cross-protocol and safety tests pass. See
-PROTOCOLS.md and ADR-0004. No Phase 4 gateway functionality is included.
+PROTOCOLS.md and ADR-0004. Client acquisition belongs to Phase 4 below.
 
-## Phase 4 — Edge gateway — PLANNED
+## Phase 4 — Edge gateway — COMPLETED
 
-Add an OPC UA subscription gateway/client and Modbus polling gateway/client, quality
-normalization, timestamp preservation, buffering, reconnect behavior and duplicate
-handling. Phase 3 already supplies a subscribable OPC UA server; this phase builds
-its subscribing edge consumer.
+Implemented a read-only real OPC UA subscribing client (35 telemetry tags) and P-101
+Modbus contiguous polling client; immutable normalized records with explicit units,
+source/receive clocks and quality; independent source health and bounded reconnect;
+fresh-session resubscription; bounded in-memory FIFO/drop counters and replay window;
+and an async consumer contract. Real network tests and the full-stack demonstration
+verify independent server interruption/recovery and unchanged command requests.
+See EDGE_GATEWAY.md and ADR-0005. No MQTT, persistence or durable store-and-forward
+is implemented; Phase 5 remains planned.
 
 ## Phase 5 — MQTT + persistence — PLANNED
 

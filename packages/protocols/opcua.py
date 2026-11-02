@@ -1,7 +1,7 @@
 """Real OPC UA server: dynamic canonical reads and an explicit request write boundary."""
 
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, timedelta
 from functools import partial
 
 from asyncua import ua
@@ -12,14 +12,14 @@ from asyncua.server.server import Server
 from asyncua.ua.attribute_ids import AttributeIds
 from asyncua.ua.status_codes import StatusCodes
 
+from packages.protocols.identity import APPLICATION_URI as APPLICATION_URI
+from packages.protocols.identity import DEFAULT_ENDPOINT as DEFAULT_ENDPOINT
+from packages.protocols.identity import NAMESPACE_URI as NAMESPACE_URI
+from packages.protocols.identity import PRODUCT_URI as PRODUCT_URI
+from packages.protocols.identity import SIMULATION_EPOCH as SIMULATION_EPOCH
 from packages.protocols.runtime import ProtocolRuntime
 from packages.protocols.tags import TAGS, Access, DataType, Quality, TagValue
 
-NAMESPACE_URI = "urn:blackstart:industrial"
-APPLICATION_URI = "urn:blackstart:server"
-PRODUCT_URI = "urn:blackstart"
-DEFAULT_ENDPOINT = "opc.tcp://127.0.0.1:4840/blackstart/"
-SIMULATION_EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 INTERNAL_USER = User(role=UserRole.Admin)
 VARIANTS = {
     DataType.DOUBLE: ua.VariantType.Double,

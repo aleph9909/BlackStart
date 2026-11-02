@@ -4,7 +4,7 @@ BlackStart is intended to become a simulated industrial cooling plant and physic
 laboratory combining process simulation, controls, industrial protocols, edge telemetry,
 fault injection, digital twins, and constrained AI operations.
 
-**Current phase: Phase 3 — Industrial protocols, implemented.**
+**Current phase: Phase 4 — Edge gateway, implemented.**
 
 Today it runs a deterministic simplified chilled-water plant with:
 
@@ -19,6 +19,7 @@ Today it runs a deterministic simplified chilled-water plant with:
 - conservation, directionality, determinism, equipment, numerical-boundary, and CLI tests;
 - one protocol-neutral tag snapshot, a real browsable OPC UA server and a P-101 Modbus TCP device;
 - validated protocol requests through Phase 2 authority, read-only telemetry and real network tests;
+- a read-only edge gateway with real subscriptions/polling, normalized records, independent reconnects, bounded buffering and replay suppression;
 - `ruff`, `mypy`, `pytest`, and GitHub Actions CI; asyncua and pymodbus are runtime dependencies.
 
 This is an understandable engineering learning model, not a design-grade simulator.
@@ -146,9 +147,37 @@ for monitored-item notifications. ApplicationUri is `urn:blackstart:server`, Pro
 is `urn:blackstart`; the information-model namespace is separate. The live service paces
 only orchestration; deterministic physics is unchanged.
 This is a local development server with anonymous plaintext protocols, not production
-OT security. Phase 4 will build the subscribing/polling edge gateway and remains planned.
+OT security. Phase 4 acquisition uses these external interfaces as described below.
 See [PROTOCOLS.md](docs/PROTOCOLS.md) for every tag,
 register, conversion, access rule, timestamp, quality and demo instruction.
+
+## Read-only edge gateway
+
+Start `python -m services.industrial_protocols` in one terminal, then:
+
+```bash
+python -m services.edge_gateway --duration-s 10 --print-every 20
+```
+
+The gateway subscribes to all 35 read-only OPC UA tags (250 ms publishing/sampling,
+16 queued values per item, discard oldest) and polls P-101 inputs/status in two batches
+at 1 s intervals. It never starts the plant or writes requests. Both sources emit the
+same immutable telemetry schema with explicit protocol, canonical identity, units,
+quality and receive UTC; native UA simulation source time is preserved, while Modbus
+source time stays null. A bounded FIFO drops oldest with a counter; exact event replay
+suppression retains dual-protocol observations. Independent reconnects rebuild sessions.
+
+With the other service stopped, run the complete physics/controls/servers/gateway demo:
+
+```bash
+python -m services.edge_gateway.demo
+```
+
+It starts the plant through an independent demo driver, acquires both protocols, stops
+and restarts each server, and proves the other source continues and acquisition resumes
+without a gateway restart. See [EDGE_GATEWAY.md](docs/EDGE_GATEWAY.md) for the record
+contract, configuration, quality, clocks, memory/replay limits and Phase 5 consumer API.
+MQTT, persistence and durable store-and-forward remain planned.
 
 ## Quality gates
 
@@ -173,19 +202,23 @@ docs/
   CONTROLS.md
   FAILURE_MODEL.md
   PROTOCOLS.md
+  EDGE_GATEWAY.md
   SAFETY_MODEL.md
   DECISIONS/
     ADR-0001-phase-0-boundaries.md
     ADR-0002-independent-physical-plant.md
     ADR-0003-phase-2-control-authority.md
     ADR-0004-industrial-protocol-boundary.md
+    ADR-0005-edge-acquisition-boundary.md
 packages/
   domain/           # typed SI inputs, state, observations, transitions, and clock
   physics/          # pump.py, hydraulic_loop.py, chiller.py, chilled_water.py
   control/          # PID, equipment, models, alarms, plant controller, proportional demo
-  protocols/        # canonical tags/runtime and separate real OPC UA / Modbus adapters
+  protocols/        # canonical tags/runtime, static wire contracts and separate servers
+  edge/             # network sources, normalized records, quality/health, dedupe and FIFO
 services/simulator/ # runner.py, controlled.py, scenarios.py, __main__.py
 services/industrial_protocols/ # live orchestration, CLI and real-client demonstration
+services/edge_gateway/ # read-only acquisition CLI and full-stack reconnect demonstration
 tests/unit/
 tests/integration/  # real localhost industrial protocol acceptance
 ```

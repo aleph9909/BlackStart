@@ -70,8 +70,8 @@ whole-plant validity rule or protection action.
 ## Scope
 
 The original direct-physics experiments require no networking. Phase 3 industrial
-networking is composed separately below; telemetry gateways, databases, faults, twins
-and AI remain future work in `ROADMAP.md`.
+networking and Phase 4 edge acquisition are composed separately below; databases, fault
+frameworks, twins and AI remain future work in `ROADMAP.md`.
 The Phase 1 scheduled input experiment introduces no equipment state machine; the separate
 Phase 2 controlled runner does.
 
@@ -140,7 +140,29 @@ minimal availability, authority rules, library extension seams and Phase 4 defer
 
 OPC UA ApplicationUri `urn:blackstart:server` and ProductUri `urn:blackstart` identify
 the application/product; namespace `urn:blackstart:industrial` identifies the information
-model. Phase 3 supports ordinary subscriptions; Phase 4 builds the subscribing edge
-client/gateway with reconnects and buffering. P-101 Modbus exposes only pump measurements,
+model. Phase 3 supports ordinary subscriptions; the separate Phase 4 edge client below
+consumes them with reconnects and buffering. P-101 Modbus exposes only pump measurements,
 three pump state bits and manual speed intent at holding 40017. Its former plant RUN/reset
 coils and chiller permissive bit are removed. Supervisory intents remain OPC UA requests.
+
+## Phase 4 acquisition boundary
+
+`packages/edge` connects across real sockets to the Phase 3 servers. UA uses monitored
+items, Modbus uses contiguous FC4/FC2 polling. It imports shared static tags/map/identity
+definitions, never server adapters, ProtocolRuntime, controls, physics or services.
+The gateway exposes no plant write API. Its independent source tasks normalize into
+frozen records, assign process sequence, suppress bounded exact-event replays and feed
+one bounded FIFO. Consumers use `next_record()` or `records()` and JSON-ready schema v1.
+
+Source health/retry is independent; a failed source cannot stop the other acquisition
+path. UA reconnect recreates sessions/subscriptions; Modbus recreates its connection.
+Expected errors produce explicit missing-value quality records. Native UA simulation
+source time is retained separately from edge/server wall UTC; Modbus source time is
+null. Matching canonical tags retain distinct protocol observations.
+
+The event-loop synchronous emit path makes queue/dedupe/sequence changes atomic relative
+to callbacks. FIFO/drop counters and replay-window bounds make memory/loss explicit.
+Nothing persists across process exit. The demo orchestrator may start the plant and
+servers in process, but acquisition still crosses actual network interfaces. It supplies
+operator intent separately before starting the gateway. Physical/control scans and
+their deterministic clock remain unchanged. See EDGE_GATEWAY.md and ADR-0005.
