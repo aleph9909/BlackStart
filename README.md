@@ -4,7 +4,7 @@ BlackStart is intended to become a simulated industrial cooling plant and physic
 laboratory combining process simulation, controls, industrial protocols, edge telemetry,
 fault injection, digital twins, and constrained AI operations.
 
-**Current phase: Phase 4 — Edge gateway, implemented.**
+**Current phase: Phase 5 — MQTT + persistence, under acceptance validation.**
 
 Today it runs a deterministic simplified chilled-water plant with:
 
@@ -20,7 +20,8 @@ Today it runs a deterministic simplified chilled-water plant with:
 - one protocol-neutral tag snapshot, a real browsable OPC UA server and a P-101 Modbus TCP device;
 - validated protocol requests through Phase 2 authority, read-only telemetry and real network tests;
 - a read-only edge gateway with real subscriptions/polling, normalized records, independent reconnects, bounded buffering and replay suppression;
-- `ruff`, `mypy`, `pytest`, and GitHub Actions CI; asyncua and pymodbus are runtime dependencies.
+- typed PostgreSQL telemetry history and a durable MQTT 5/QoS 1 outbox, without plant command authority;
+- `ruff`, `mypy`, `pytest`, and real-service GitHub Actions acceptance.
 
 This is an understandable engineering learning model, not a design-grade simulator.
 Later functionality remains in [ROADMAP.md](ROADMAP.md).
@@ -177,7 +178,41 @@ It starts the plant through an independent demo driver, acquires both protocols,
 and restarts each server, and proves the other source continues and acquisition resumes
 without a gateway restart. See [EDGE_GATEWAY.md](docs/EDGE_GATEWAY.md) for the record
 contract, configuration, quality, clocks, memory/replay limits and Phase 5 consumer API.
-MQTT, persistence and durable store-and-forward remain planned.
+The separate Phase 5 pipeline below transports and persists this output.
+
+## MQTT and durable telemetry history
+
+```bash
+# Requires independently configured PostgreSQL, Mosquitto and the industrial service:
+# Supply BLACKSTART_POSTGRES_DSN through your environment.
+python -m services.telemetry_pipeline --duration-s 30
+# Publish existing committed backlog without acquisition:
+python -m services.telemetry_pipeline --outbox-only --duration-s 10
+```
+
+The pipeline consumes Phase 4 records and atomically commits typed telemetry plus MQTT
+outbox intent. It publishes schema v1 JSON to
+`blackstart/v1/telemetry/pump/p101/flow/opcua` or `/modbus` (and corresponding canonical
+tag paths), QoS 1, retain false. Source protocol, units, quality and native/receive clocks
+survive. Database replay uses the existing event ID; MQTT delivery remains at least once.
+No command topic, industrial write path or operator audit workflow is introduced.
+
+A broker outage leaves committed events pending in PostgreSQL; recovery or service
+restart resumes publication. A database outage uses bounded memory/drop accounting;
+durability starts at database commit. History queries support tags, observed-time ranges,
+latest observations, alarms and protocol provenance. TimescaleDB is unnecessary here.
+
+With PostgreSQL 16 and Mosquitto installed, run as a non-root user:
+
+```bash
+python -m services.telemetry_pipeline.demo
+```
+
+This disposable lab runs the complete plant, edge, real database/broker and subscriber,
+then restarts both sinks while the plant/gateway continue. Existing databases and brokers
+are not modified. See [TELEMETRY_PIPELINE.md](docs/TELEMETRY_PIPELINE.md) and ADR-0006 for
+configuration, migrations, typed schema, outage/replay/identity limits, query API and CI.
+Phase 6 dashboards, metrics and operational views remain planned.
 
 ## Quality gates
 
@@ -203,6 +238,7 @@ docs/
   FAILURE_MODEL.md
   PROTOCOLS.md
   EDGE_GATEWAY.md
+  TELEMETRY_PIPELINE.md
   SAFETY_MODEL.md
   DECISIONS/
     ADR-0001-phase-0-boundaries.md
@@ -210,15 +246,18 @@ docs/
     ADR-0003-phase-2-control-authority.md
     ADR-0004-industrial-protocol-boundary.md
     ADR-0005-edge-acquisition-boundary.md
+    ADR-0006-mqtt-persistence-boundary.md
 packages/
   domain/           # typed SI inputs, state, observations, transitions, and clock
   physics/          # pump.py, hydraulic_loop.py, chiller.py, chilled_water.py
   control/          # PID, equipment, models, alarms, plant controller, proportional demo
   protocols/        # canonical tags/runtime, static wire contracts and separate servers
   edge/             # network sources, normalized records, quality/health, dedupe and FIFO
+  telemetry/        # canonical JSON/topics, typed SQL history, migrations, outbox and health
 services/simulator/ # runner.py, controlled.py, scenarios.py, __main__.py
 services/industrial_protocols/ # live orchestration, CLI and real-client demonstration
 services/edge_gateway/ # read-only acquisition CLI and full-stack reconnect demonstration
+services/telemetry_pipeline/ # read-only ingest/publish CLI and disposable real-service acceptance
 tests/unit/
 tests/integration/  # real localhost industrial protocol acceptance
 ```

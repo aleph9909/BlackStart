@@ -145,3 +145,22 @@ three discrete names are derived control-state aliases (`pump.p101.running`, `.s
 `.stopping`), not new physical state. Request-intent tags are excluded from acquisition.
 The JSON-ready schema/version, quality mapping, identity algorithm and limits are
 defined in EDGE_GATEWAY.md. Consumers need no protocol node/register response types.
+
+## Phase 5 storage and delivery representations
+
+| Type / representation | Responsibility |
+|---|---|
+| Existing `TelemetryRecord` | Sole normalized telemetry input/output model; unchanged schema v1 |
+| `DatabaseConfig`, `MqttConfig`, `PipelineConfig` | Validated endpoints, bounded capacities, retry and drain policy; credentials excluded from repr |
+| `HistoricalEvent` | Database row ID and ingestion time wrapping the exact restored edge record |
+| `OutboxEntry` | Bounded publication selection: database ID, canonical topic and immutable serialized payload bytes |
+| `SinkHealth`, `PipelineHealth` | Independent sink connectivity, successful commit/publication, failures, backlog and loss/progress snapshots |
+| `telemetry_events` | Unique event identity, constrained typed scalar columns, first-class quality/provenance/clocks and indexed history |
+| `mqtt_outbox` | Transactional publication intent and mutable acknowledgement/attempt bookkeeping |
+
+Database IDs and outbox IDs are storage/processing identities, not plant chronology or
+canonical tag identity. Phase 4 event_id remains process/source-generation-oriented;
+first committed observation wins on replay. Matching dual-protocol observations remain
+separate. A GOOD null or mismatched typed column is invalid; missing non-GOOD values
+retain null/quality. Native unsigned UA status uses BIGINT. Full schema and timestamp,
+identity, retention and audit boundaries are in TELEMETRY_PIPELINE.md.

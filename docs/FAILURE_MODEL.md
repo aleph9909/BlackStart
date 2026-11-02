@@ -25,6 +25,27 @@ injection framework. No sensor/physical faults, delay/reordering laboratory or M
 outage model is implemented. Missing disconnected-period data is not reconstructed;
 bounded output overflow is measured by a drop counter. See EDGE_GATEWAY.md.
 
+## Phase 5 sink recovery and durability
+
+MQTT broker loss does not stop PostgreSQL ingest. Committed event/outbox transactions
+survive service restart and resume QoS 1 publication when the broker returns. Failure
+after PUBACK but before the database publication mark permits replay; no exactly-once
+claim is made. Pending rows are not discarded on failure.
+
+PostgreSQL loss leaves one current unconfirmed record plus a bounded ingress FIFO.
+Drop-oldest overflow increments a counter; drain timeout separately counts unconfirmed
+shutdown records. A lost commit acknowledgement can mean the event is already durable,
+so retry uses idempotent event identity. After database recovery, fresh usable pool
+connections persist queued records. Interrupted/error leases are terminated before reuse;
+the known asyncpg protocol-state failure after server termination is classified narrowly
+as connection loss. Data/schema/auth and unrelated programming failures still surface.
+
+Acceptance uses real isolated PostgreSQL/Mosquitto processes for shutdown/restart,
+concurrent ingest/publication recovery and actual publisher-process restart. This is
+not a fault laboratory or sensor/physical-fault model. There is no indefinite durability
+before PostgreSQL commit and no external hosted infrastructure dependency. See
+TELEMETRY_PIPELINE.md for the queue, retry, identity and delivery limits.
+
 ## Planned fault classes
 
 The future failure laboratory will distinguish physical faults (pump degradation, stuck valves, fouling, chiller trips, increased load), sensor faults (bias, drift, frozen values, noise, dropout, spikes, calibration error), communications faults (OPC UA disconnects, Modbus timeouts, MQTT outages, delay, duplication, reordering, edge restarts), and operational faults (bad setpoints, manual overrides, conflicting commands, unavailable equipment starts, isolation conditions, uncleared maintenance states).

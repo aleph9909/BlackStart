@@ -207,21 +207,54 @@ read function codes, plus cross-protocol quantization and shutdown during a pend
 transaction. Architectural tests forbid edge imports of runtime/server/control/physics
 and write operations. See EDGE_GATEWAY.md and ADR-0005 for the complete contract.
 
-## Phase 5 implementation under acceptance
+## Phase 5 telemetry truth
 
 The base main commit b1658728fc1d23bca39af2ec1d97837532998039 merges Phase 4 PR #5,
-with 357 baseline tests passing before this work. `packages/telemetry` now consumes only
-Phase 4 records, atomically stores typed observations and MQTT outbox entries in PostgreSQL,
-and publishes committed entries via MQTT 5/QoS 1 without retained telemetry or command topics.
-Canonical-name/source-suffix topics retain dual-protocol observations. Event IDs remain
-Phase 4 replay identities, not globally unique process-independent identifiers.
+with 357 baseline tests passing before changes. `packages/telemetry` consumes only
+Phase 4 TelemetryRecord, preserving schema v1, native scalar types, units/classification,
+quality, source/observed timestamps and acquisition metadata. No earlier phase's source,
+commands, physics clock or tests are changed. No industrial acquisition or command
+implementation is imported by this package.
 
-The pipeline preserves schema v1 JSON, quality, native source/observed clocks and raw
-metadata; no physics, controls or acquisition implementation changes. Bounded drop-oldest
-ingress and configurable retries protect acquisition from sink outages. Migration 0001,
-query methods, health, publisher restart and outage tests are implemented. Real PostgreSQL
-acceptance is pending CI validation; this workspace cannot run PostgreSQL as non-root.
-Do not describe Phase 5 acceptance as complete until the real-service gates pass.
+aiomqtt >=2.5.1,<2.6 publishes MQTT 5/QoS 1/retain false to
+`blackstart/v1/telemetry/{canonical/slash/path}/{opcua|modbus}`. No MQTT subscriptions or
+command topics exist. asyncpg >=0.32,<0.33 owns a small PostgreSQL pool and explicit
+SQL; asyncpg-stubs are development-only. PostgreSQL 16 and Mosquitto 2.0.18 are real
+acceptance infrastructure; TimescaleDB is not required.
+
+Packaged/checksummed migration 0001 creates typed telemetry columns, unique event IDs,
+quality/source/time metadata, observed-time query indexes and a durable MQTT outbox.
+One transaction inserts both event and outbox or neither; replay is harmless. Database
+row IDs are distinct from Phase 4 process/source-generation event identity. The latter
+can collide across repeated simulated runs; it is not globally unique forever.
+
+The independent publisher marks a row only after PUBACK. Broker outages accumulate
+committed outbox; fresh sessions and process restarts resume pending publication. A crash
+or DB failure between acknowledgement and marking can duplicate delivery. One publisher
+per schema is supported; processing order is ascending outbox ID, not physical chronology.
+Interrupted/error leases are terminated so a server shutdown cannot recycle a corrupt
+asyncpg connection. The known protocol-state failure is treated as connection loss;
+unrelated internal/schema/auth/data errors remain fatal.
+
+Ingress defaults to 1024/drop oldest/counted, plus one current unconfirmed record. Each
+sink retries with configurable 1/2/4/5 s capped backoff. Database commit is the durability
+boundary; events produced during long DB outages can exceed memory and be lost explicitly.
+Shutdown allows a 5 s drain and counts unconfirmed records, without claiming whether an
+acknowledgement-lost transaction committed. Sink health reports connectivity, last commit/
+publish, error/failures, pending backlog and loss/duplicate/progress counters.
+
+Repository history/latest/alarms/source queries filter observed-time instants and return
+HistoricalEvent wrappers containing the exact restored Phase 4 record. Payload bytes retain
+original timestamp offsets and event identity. Published outbox rows remain retained for
+that restoration/publication provenance; no retention policy is implemented. This is
+telemetry history, not authenticated operator-command audit or tamper-evident storage.
+
+The service starts only gateway/pipeline clients against independent infrastructure.
+`--outbox-only` resumes durable backlog without acquisition. The disposable demonstration
+owns isolated real native PostgreSQL/Mosquitto processes, starts plant intent from a
+separate driver and tests sink loss/recovery. CI requires native real-service acceptance
+and all demos; this managed workspace cannot run PostgreSQL as a non-root user.
+Phase 5 acceptance is still under validation. See TELEMETRY_PIPELINE.md and ADR-0006.
 
 ## Engineering operating principles for agents and PR review
 
@@ -336,5 +369,8 @@ of every scan; the Phase 4 edge client reconnects/resubscribes without recoverin
 upstream samples. Modbus has no per-register source timestamps/quality; UA multi-item writes
 allow partial success. Requests are not durably logged. Edge buffer/dedupe are bounded,
 process-local and lost on exit; old replays may pass after eviction. Cross-protocol
-observations are retained separately, without reconciliation. MQTT, persistence, durable
-store-and-forward, fault laboratory, twins, AI, hardware and UI remain unimplemented.
+observations are retained separately, without reconciliation. Phase 5 adds durable
+store-and-forward only after PostgreSQL commit; finite precommit memory, event-identity
+scope, at-least-once delivery, one publisher/schema and unbounded database retention remain
+limits. There is no authenticated operator audit. Fault laboratory, observability dashboards,
+twins, AI, hardware and UI remain unimplemented.

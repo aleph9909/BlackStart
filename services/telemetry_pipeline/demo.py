@@ -65,7 +65,7 @@ async def demonstrate() -> DemoResult:
             mb_port = free_port()
             await stack.enter_async_context(ModbusServer(runtime, port=mb_port))
             simulation_task = asyncio.create_task(
-                simulation.run(pace_s=0.05, publish_snapshot=ua.publish_snapshot)
+                simulation.run(pace_s=1.0, publish_snapshot=ua.publish_snapshot)
             )
             stack.push_async_callback(_cancel, simulation_task)
             retry = Backoff(0.05, 0.2)
@@ -77,8 +77,8 @@ async def demonstrate() -> DemoResult:
             await pipeline.start()
             stack.push_async_callback(pipeline.stop)
             gateway = EdgeGateway(
-                opcua=OpcUaConfig(endpoint, publishing_interval_ms=50, sampling_interval_ms=25),
-                modbus=ModbusConfig(port=mb_port, polling_interval_s=0.1),
+                opcua=OpcUaConfig(endpoint),
+                modbus=ModbusConfig(port=mb_port),
             )
             # Subscribe before acquisition emits its initial flow observations.
             sources = set()
@@ -123,14 +123,20 @@ async def demonstrate() -> DemoResult:
             print(
                 f"BROKER OFFLINE: database storing, outbox pending={pending}; plant and edge alive"
             )
+            checkpoint = (await pipeline.repository.pending(1024))[-1].id
             await broker.start()
             async with asyncio.timeout(15):
-                while (
-                    pipeline.health.mqtt.state != SinkState.CONNECTED
-                    or await pipeline.repository.pending_count() != 0
-                ):
+                while True:
+                    pending_entries = await pipeline.repository.pending(1)
+                    if pipeline.health.mqtt.state == SinkState.CONNECTED and (
+                        not pending_entries or pending_entries[0].id > checkpoint
+                    ):
+                        break
                     await asyncio.sleep(0.02)
-            print("BROKER ONLINE: publisher reconnected; committed pending outbox drained")
+            print(
+                "BROKER ONLINE: publisher reconnected; committed backlog through "
+                f"outbox ID {checkpoint} drained while live ingestion continues"
+            )
 
             await database.stop()
             before, clock = pipeline.health.stored_events, simulation.clock.now_s

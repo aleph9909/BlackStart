@@ -166,3 +166,24 @@ Nothing persists across process exit. The demo orchestrator may start the plant 
 servers in process, but acquisition still crosses actual network interfaces. It supplies
 operator intent separately before starting the gateway. Physical/control scans and
 their deterministic clock remain unchanged. See EDGE_GATEWAY.md and ADR-0005.
+
+## Phase 5 durable transport boundary
+
+`services/telemetry_pipeline` composes EdgeGateway's async records with the separate
+telemetry package. Only normalized records cross that boundary; no industrial client,
+server/runtime, controller or physical state is imported to acquire data downstream.
+The package has no plant command API or MQTT subscription/command ingestion path.
+
+A bounded synchronous ingress FIFO isolates acquisition from the asynchronous database
+writer. One PostgreSQL transaction creates typed telemetry and outbox intent under a
+unique Phase 4 event ID. An independent MQTT 5/QoS 1 publisher selects committed pending
+rows by ID and marks them after acknowledgement. Transport failure and process restart
+can replay a publication; they cannot erase committed intent. Sink retry/health are
+independent; database outage memory is finite and overflow is counted.
+
+Schema v1 payloads, quality and native/observed/server clocks remain unchanged. SQL
+TIMESTAMPTZ query columns preserve instants; exact durable payload bytes preserve original
+offsets/identity for history restoration. No synthetic Modbus source timestamp or globally
+ordered physical chronology is inferred. PostgreSQL commit is the durability boundary;
+there is no unlimited precommit offline guarantee. Only one publisher per schema is
+supported. Phase 6 observability remains separate. See TELEMETRY_PIPELINE.md and ADR-0006.

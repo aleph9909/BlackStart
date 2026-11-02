@@ -255,7 +255,8 @@ async with EdgeGateway() as gateway:
 ```
 
 `await gateway.next_record()` is also supported. Consumers compete for one FIFO;
-this is not a broadcast bus. There is no downstream publishing/persistence implementation.
+this is not a broadcast bus. The separate [Phase 5 pipeline](TELEMETRY_PIPELINE.md)
+consumes this exact interface for transactional PostgreSQL ingest and MQTT publication.
 
 ## Verification and limits
 
@@ -272,4 +273,6 @@ This is a local development client using the Phase 3 anonymous/plaintext endpoin
 production authentication, certificate/trust lifecycle, OT network deployment and
 external server interoperability are not claimed. Subscription scan loss, wall-clock
 ordering and Modbus source-time limitations remain explicit. No MQTT, database, disk
-spool, historian, metrics dashboard, fault framework, twin, AI, UI or hardware is added.
+spool, historian, metrics dashboard, fault framework, twin, AI, UI or hardware is added
+inside this acquisition layer. Phase 5 downstream transport/storage remains separate;
+it does not change the Phase 4 clock, quality, identity or memory contract.
