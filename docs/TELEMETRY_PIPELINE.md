@@ -236,6 +236,20 @@ python -m pip install -e '.[dev]'
 sudo apt-get install postgresql-16 mosquitto
 ```
 
+The Ubuntu packages provide local services. Start them if needed with
+`sudo systemctl start postgresql mosquitto`. Alternatively, with the packaged broker
+stopped, `mosquitto -p 1883` runs a foreground development broker bound locally.
+For a new PostgreSQL installation, provision a role/database once:
+
+```bash
+sudo -u postgres createuser --pwprompt blackstart
+sudo -u postgres createdb --owner=blackstart blackstart
+# Supply the chosen password through your environment, not a committed DSN:
+read -rs -p 'PostgreSQL password: ' PGPASSWORD
+export PGPASSWORD
+export BLACKSTART_POSTGRES_DSN='postgresql://blackstart@127.0.0.1/blackstart'
+```
+
 Run existing industrial servers, a configured PostgreSQL database/role, and Mosquitto
 independently. Use environment configuration for credentials:
 
@@ -256,7 +270,7 @@ python -m services.telemetry_pipeline --outbox-only --duration-s 10
 | MQTT client ID / QoS | `--mqtt-client-id`, `--mqtt-qos`; `blackstart-telemetry`, 1 (other QoS rejected) |
 | Ingress | `--ingress-capacity`; 1024 |
 | Outbox | `--outbox-batch-size`, `--publish-interval-s`; 64, 0.2 s between nonfull batches |
-| Retry | `--db-retry-initial-s/cap-s`, `--mqtt-retry-initial-s/cap-s`; 1/5 s |
+| Retry | `--db-retry-initial-s`, `--db-retry-cap-s`, `--mqtt-retry-initial-s`, `--mqtt-retry-cap-s`; 1/5 s |
 | Drain | `--drain-timeout-s`; 5 s |
 | Industrial endpoints | `--opcua-endpoint`, `--modbus-host`, `--modbus-port`; Phase 3 loopback defaults |
 
