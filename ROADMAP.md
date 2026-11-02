@@ -23,13 +23,24 @@ control observations; a complete start/load-step/interlock/reset/recovery/stop C
 and deterministic unit/integration validation. All Phase 1 physics remains unchanged.
 See docs/CONTROLS.md and ADR-0003 for acceptance evidence and limitations.
 
-## Phase 3 — Industrial protocols — PLANNED
+## Phase 3 — Industrial protocols — COMPLETED
 
-Add an OPC UA server and realistic tag model plus one Modbus TCP device with a documented register map and read/write restrictions.
+Implemented a protocol-neutral typed/unique canonical tag registry and shared immutable
+snapshot/request bridge; real browsable asyncua OPC UA hierarchy with stable NodeIds,
+engineering units, source/server times, application/product identity and standard data-change
+subscriptions; one real pymodbus P-101 VFD with a device-local input/discrete/holding map,
+manual pump speed as the sole writable device value, no supervisory coils, and documented
+scaling and exceptions. Writes route
+only through existing Phase 2 requests, preserving all hard authority. Local live service,
+real-client acceptance demonstration, cross-protocol and safety tests pass. See
+PROTOCOLS.md and ADR-0004. No Phase 4 gateway functionality is included.
 
 ## Phase 4 — Edge gateway — PLANNED
 
-Add OPC UA subscriptions, Modbus polling, quality normalization, timestamp preservation, buffering, reconnect behavior, and duplicate handling.
+Add an OPC UA subscription gateway/client and Modbus polling gateway/client, quality
+normalization, timestamp preservation, buffering, reconnect behavior and duplicate
+handling. Phase 3 already supplies a subscribable OPC UA server; this phase builds
+its subscribing edge consumer.
 
 ## Phase 5 — MQTT + persistence — PLANNED
 

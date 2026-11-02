@@ -219,3 +219,14 @@ minimum compressor run/off times, derivative filtering, sensor quality, communic
 failures, alarm acknowledgement, variable pressure control, injected hard faults or
 fault laboratory. Unrealistic loads/setpoints remain outside model calibration.
 Protocol and later-phase work remain deferred.
+
+## Phase 3 external request source
+
+The separate industrial protocol service supplies the same `PlantControlRequest` to the
+unchanged Phase 2 controller. Protocol writes are pending intent, not final actuator
+commands; stored MANUAL values in AUTO cannot steal authority. Reset is consumed as a
+one-scan pulse, with the existing STOP/reset/START requirements unchanged. Applied PID
+setpoint/mode, output, final commands, observations and owners remain separately visible.
+Source timing remains the scan start; resulting physical temperatures are at interval
+end. The original controlled runner and all equations, gates and demonstrations above
+are unchanged. See PROTOCOLS.md and ADR-0004 for the new boundary.

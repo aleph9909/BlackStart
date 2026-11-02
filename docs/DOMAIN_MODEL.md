@@ -65,8 +65,9 @@ Consumers now obtain state, inputs and observations through the explicit transit
 `PumpState`/`ChillerState` become `PumpObservation`/`ChillerObservation`. The physical
 signature stays `plant.step(state, inputs, dt_s)`, returning a `StepResult`.
 
-Sensor/tag identities, quality, injected faults, protocols and approval workflows remain
-future work. Phase 2 types below implement in-process control authority.
+Phase 2 types below implement in-process control authority. Phase 3 adds protocol tags
+and minimal model availability below; injected faults, sensor quality normalization and
+approval workflows remain future work.
 
 ## Phase 2 control types
 
@@ -100,3 +101,27 @@ minimum flow. Owners reflect actual command selection; the current MANUAL reques
 cannot override rundown. Both stored-command/fallback flow and previous interval flow
 remain subject to the hard gate. The reusable equipment state enum supports FAULTED;
 only CH-01 currently has a modeled trip source. P-101 fault sources are deferred.
+
+## Phase 3 canonical industrial representation
+
+| Type | Responsibility |
+|---|---|
+| `TagDefinition` | Unique canonical name, scalar type, engineering unit, R/RW access, meaning, source/target, classification and timing basis |
+| `TagValue` | Scalar or unavailable value, numeric simulation timestamp, GOOD/UNAVAILABLE |
+| `Access` / `DataType` / `Timing` / `Quality` | Explicit protocol-neutral semantics, independent of UA and Modbus |
+| `ProtocolRuntime` | Immutable completed tag snapshot and atomic pending `PlantControlRequest` replacement; one-scan reset consumption |
+| Modbus `Register` | Adapter-only unsigned/scaled presentation of a canonical tag, never canonical state |
+
+The bridge receives the physical/control components of `ControlledSample`; it imports no
+simulator services or physics. Requested setpoint/mode/manual commands remain distinct
+from applied scan setpoint/mode, PID output, final physical command, equipment state and
+interval observations. Tags convert SI only for presentation. Unavailable zero-flow
+leaving temperature remains missing; measured/model zero flow is GOOD zero. Full tag
+semantics, timestamp bases, register encodings and request ranges live in PROTOCOLS.md.
+
+UA DataValues materialize each completed canonical snapshot for standard server data-change
+subscriptions; they are presentation objects, never authoritative domain state. They retain
+canonical quality/source timestamps and add server wall UTC. Application/product URIs
+identify the server/product separately from the information-model namespace. The Modbus
+P-101 map presents pump measurements/state/owner and manual speed intent only; plant
+RUN/reset and the chiller flow-permissive bit are not device-local and are unmapped.

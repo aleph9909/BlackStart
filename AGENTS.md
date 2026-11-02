@@ -18,7 +18,7 @@ Permanent engineering instructions for contributors and coding agents working on
 - Add or update an ADR in `docs/DECISIONS/` for meaningful architectural decisions.
 - Update `ROADMAP.md` when phase or milestone status changes.
 
-## Current physical and Phase 2 control invariants
+## Current physical and control invariants
 
 - Python 3.12+ is the implementation language.
 - Physical quantities use SI internally (K, W, J, kg, m, s, Pa); presentation performs explicit conversions.
@@ -46,6 +46,27 @@ Permanent engineering instructions for contributors and coding agents working on
   revalidate retained command flow and preserve hard interlocks during STOPPING.
 - Chiller trips latch; STOP/reset and a subsequent START are required for recovery.
 - Alarm annunciation is separate from immediate safety authority.
+
+## Phase 3 protocol invariants
+
+- `packages/protocols/tags.py` is canonical; nodes/registers are presentations, not truth.
+- Adapters consume one `ProtocolRuntime`, never physics internals or each other.
+- Only existing `PlantControlRequest` fields may be written; never final commands,
+  observations, dynamic state, equipment/alarm/permissive/interlock state.
+- Network success means accepted intent, not physical completion. Preserve request,
+  PID output, final command, observed state and actual owner as distinct signals.
+- Native scalar types, explicit units/conversions, access and unique identities are mandatory.
+- Source timestamps retain simulated start/end semantics; server wall time is separate.
+- Missing model values are UNAVAILABLE, never fabricated zero. Phase 4 quality work is deferred.
+- Live scans do not await; wall pacing belongs only in orchestration. Keep short bridge locks
+  synchronous and snapshots immutable. Multi-value request updates validate before mutation.
+- Default binds stay loopback. Development anonymous/plaintext endpoints are not production OT security.
+- Keep complete tag/register contracts in PROTOCOLS.md; exercise real localhost clients and safety.
+- Materialize completed canonical snapshots into OPC UA DataValues using server-side writes
+  so standard monitored-item subscriptions work; preserve simulation source time and quality.
+- Keep P-101 Modbus device-local: telemetry/status and manual speed only, no plant RUN/reset coils.
+- Keep ApplicationUri/ProductUri distinct from the information-model namespace URI.
+- Do not introduce Phase 4 gateway/client subscription or polling/reconnect/buffering functionality.
 
 ## Engineering conventions
 

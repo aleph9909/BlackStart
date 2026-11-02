@@ -69,8 +69,9 @@ whole-plant validity rule or protection action.
 
 ## Scope
 
-No network interfaces or external infrastructure participate. Later protocol,
-telemetry, database, fault, twin and AI boundaries remain future work in `ROADMAP.md`.
+The original direct-physics experiments require no networking. Phase 3 industrial
+networking is composed separately below; telemetry gateways, databases, faults, twins
+and AI remain future work in `ROADMAP.md`.
 The Phase 1 scheduled input experiment introduces no equipment state machine; the separate
 Phase 2 controlled runner does.
 
@@ -104,3 +105,42 @@ MANUAL speed reduction remove capacity in the same interval. Hold commands throu
 physics, then store end state/flow for the next scan. `ControlledSample` contains both
 `SimulationSample` and `PlantControlOutput`; control memory never enters `PlantState`.
 See [CONTROLS.md](CONTROLS.md) and ADR-0003 for equations, timing and measured evidence.
+
+## Phase 3 protocol boundary
+
+`services/industrial_protocols/runtime.py` composes the unchanged control/physical scan,
+clock, shared `ProtocolRuntime` and two isolated adapters. A completed `ControlledSample`
+publishes its physical/control components into canonical `TagValue`s. A protocol can
+only update pending typed request fields, consumed at the next scan. It cannot update
+control memory, final physical inputs, plant state, permissives, interlocks or alarms.
+
+```mermaid
+flowchart TD
+    UA["OPC UA adapter"] --> Bridge["Canonical snapshot and pending request"]
+    MB["P-101 Modbus adapter"] --> Bridge
+    Bridge -->|"PlantControlRequest"| Control["Phase 2 final control authority"]
+    Control -->|"Final PlantInputs"| Physics["Phase 1 physics"]
+    Physics --> Sample["Completed controlled sample"]
+    Control --> Sample
+    Sample -->|"Publish components"| Bridge
+```
+
+Packages/protocols imports domain/control types but never physics, services, or the other
+adapter. OPC UA address-space DataValues are a materialized presentation of the canonical
+snapshot; they never feed back into plant/control truth. After canonical publication,
+orchestration awaits `OpcUaServer.publish_snapshot`, using asyncua server-side writes to
+invoke normal monitored-item data-change callbacks. Read-through callbacks are restored
+so ordinary reads still see pending requests accepted between scans. There is one
+presentation publisher, no polling task, independent UA model or gateway buffer. The live scan
+is synchronous within one event loop; short bridge locks guard atomic immutable
+replacement. Real network reads/writes interleave only between scans. Wall pacing remains
+outside controls/physics; identical scan-boundary requests reproduce Phase 2 results.
+See PROTOCOLS.md and ADR-0004 for native types, simulation/source/server timestamps,
+minimal availability, authority rules, library extension seams and Phase 4 deferrals.
+
+OPC UA ApplicationUri `urn:blackstart:server` and ProductUri `urn:blackstart` identify
+the application/product; namespace `urn:blackstart:industrial` identifies the information
+model. Phase 3 supports ordinary subscriptions; Phase 4 builds the subscribing edge
+client/gateway with reconnects and buffering. P-101 Modbus exposes only pump measurements,
+three pump state bits and manual speed intent at holding 40017. Its former plant RUN/reset
+coils and chiller permissive bit are removed. Supervisory intents remain OPC UA requests.

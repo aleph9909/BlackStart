@@ -23,8 +23,9 @@ remove rundown flow. Actual loss of previous/current flow proof or pump availabi
 still trips CH-01 during STOPPING; shutdown is never an interlock bypass.
 
 These invariants are implemented, tested and recorded in ADR-0003. Physical heat-transfer
-limits remain independent equipment equations. There is no AI, protocol write path,
-operator UI, real PLC policy engine or external actuation service. See CONTROLS.md for
+limits remain independent equipment equations. Phase 3 adds only the request-facing
+protocol boundary below. There is no AI, operator UI, real PLC policy engine or external
+actuation service. See CONTROLS.md for
 exact proof, timing, reset and alarm semantics.
 
 ## Architectural invariants
@@ -46,3 +47,31 @@ exact proof, timing, reset and alarm semantics.
 ## Planned authority levels
 
 Future phases may implement observe, diagnose, recommend, bounded deterministic actuation, and human-approved actuation. Disabling safety interlocks, bypassing hard limits, and modifying the authority policy itself must remain forbidden to an AI agent. These levels are documentation only until implemented and tested.
+
+## Phase 3 external request boundary
+
+Real OPC UA and Modbus clients may write only selected existing Phase 2 request fields.
+Validation and atomic pending-request replacement grant no physical authority. At the
+next scan `PlantController.step` still owns mode selection, sequencing, hard limits,
+permissives, immediate interlocks, trip latch and shutdown command retention. MANUAL
+requests never bypass them; accepted reset still needs STOP and a later START.
+
+Telemetry, equipment state, alarms, permissives and interlocks are read-only. UA access
+metadata and an explicit write allowlist reject physical writes; Modbus offers no
+writable telemetry aliases. Both adapters import the canonical bridge, not physics.
+Real network acceptance proves low-speed MANUAL startup prevention, same-scan flow-loss
+trip with zero applied capacity/actual cooling, latched fault, rejected reset while run
+is true and safe STOP pump retention. Cross-protocol tests prove one underlying truth.
+
+Default endpoints bind loopback; anonymous plaintext development protocols do not claim
+production PKI, authentication or OT deployment controls. No browser/LLM write integration,
+AI policy, fault laboratory or Phase 4 gateway behavior is implemented. See PROTOCOLS.md.
+
+Supervisory run/stop, reset, mode, setpoint and chiller intent are OPC UA-facing. P-101
+Modbus can request only manual pump speed; its former plant RUN/reset coils and chiller
+permissive input are removed. Cross-protocol acceptance combines OPC UA supervisory
+intent with Modbus low/healthy/zero pump-speed requests; startup prevention, same-scan
+trip, latch and OPC UA reset/restart still pass through unchanged Phase 2 authority.
+Server-side snapshot materialization enables ordinary OPC UA subscriptions without
+adding command authority or a Phase 4 gateway. Notification quality/source times retain
+canonical semantics; server timestamps remain wall UTC. Security posture is unchanged.
