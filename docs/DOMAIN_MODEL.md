@@ -110,7 +110,7 @@ only CH-01 currently has a modeled trip source. P-101 fault sources are deferred
 | `TagValue` | Scalar or unavailable value, numeric simulation timestamp, GOOD/UNAVAILABLE |
 | `Access` / `DataType` / `Timing` / `Quality` | Explicit protocol-neutral semantics, independent of UA and Modbus |
 | `ProtocolRuntime` | Immutable completed tag snapshot and atomic pending `PlantControlRequest` replacement; one-scan reset consumption |
-| Modbus `Register` | Adapter-only unsigned/scaled presentation of a canonical tag, never canonical state |
+| Modbus `Register` | Shared static unsigned/scaled wire presentation of a canonical tag, never canonical state |
 
 The bridge receives the physical/control components of `ControlledSample`; it imports no
 simulator services or physics. Requested setpoint/mode/manual commands remain distinct
@@ -125,3 +125,23 @@ canonical quality/source timestamps and add server wall UTC. Application/product
 identify the server/product separately from the information-model namespace. The Modbus
 P-101 map presents pump measurements/state/owner and manual speed intent only; plant
 RUN/reset and the chiller flow-permissive bit are not device-local and are unmapped.
+
+## Phase 4 normalized observations
+
+| Type | Responsibility |
+|---|---|
+| `PointSpec` | Canonical name, presentation type/unit and semantic classification |
+| `TelemetryRecord` | Frozen scalar/quality observation with explicit protocol, endpoint, native source and observed time, metadata and process sequence |
+| `SourceMetadata` | Address, session generation, source clock domain, raw status, server time and error |
+| `EdgeQuality` | GOOD, UNCERTAIN, BAD, UNAVAILABLE, COMMUNICATION_ERROR, DEVICE_ERROR |
+| `SourceHealth` | Independent connection state, last receive/error, failures and successful reconnects |
+| `EventDeduplicator` | Bounded process-local exact-event identity window |
+| `EdgeBuffer` | Bounded FIFO, drop-oldest counter and async drain/close semantics |
+
+Phase 4 reuses definitions, not Phase 3 server objects or TagValue as its event model.
+UA source datetime preserves the simulation epoch; Modbus lacks native source time.
+Both carry edge receive UTC. Six Modbus input values reuse existing canonical names;
+three discrete names are derived control-state aliases (`pump.p101.running`, `.starting`,
+`.stopping`), not new physical state. Request-intent tags are excluded from acquisition.
+The JSON-ready schema/version, quality mapping, identity algorithm and limits are
+defined in EDGE_GATEWAY.md. Consumers need no protocol node/register response types.

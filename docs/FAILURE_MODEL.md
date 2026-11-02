@@ -10,9 +10,20 @@ motor faults. Restored flow alone cannot restart the chiller: STOP/reset and STA
 are required. Temperature high/low alarms are advisory abnormal process observations. The generic equipment machine supports
 FAULTED, but P-101 has no implemented trip source; pump faults remain future work.
 
-Equipment fault inputs, sensor failures, communications failures and a configurable
+Equipment fault inputs, sensor failures and a configurable communications/physical
 fault laboratory remain future work. Physical boundary tests and deterministic operator
 scenarios are not claims that these fault classes have been implemented.
+
+## Phase 4 communication recovery
+
+The acquisition layer now handles actual connection failures: independent UA/Modbus
+health, explicit COMMUNICATION_ERROR records, bounded retry, fresh UA resubscription
+and resumed Modbus polling. Device exceptions remain distinct from transport loss.
+Real integration tests and the full-stack demo stop and restart each server while
+the other source continues. These are acceptance fixtures, not a configurable fault
+injection framework. No sensor/physical faults, delay/reordering laboratory or MQTT
+outage model is implemented. Missing disconnected-period data is not reconstructed;
+bounded output overflow is measured by a drop counter. See EDGE_GATEWAY.md.
 
 ## Planned fault classes
 

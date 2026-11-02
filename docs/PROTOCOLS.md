@@ -363,6 +363,9 @@ preflight and exact equality with existing Phase 2 samples for an identical requ
 
 All Phase 1/2 sources and acceptance tests remain unchanged. There is no new controller,
 physics model, alarm workflow, user UI, AI authority, fault injection, persistence or
-hardware. Phase 3 server subscriptions work; Phase 4 remains planned: an OPC UA subscription
-gateway/client, Modbus polling gateway/client, quality normalization, timestamp preservation, reconnect buffering, store-and-forward and duplicate handling
-are deliberately absent. MQTT, databases, historian, twins, AI and hardware remain later.
+hardware. Phase 3 owns server presentation; the separate Phase 4 subscribing/polling
+client now acquires these interfaces. See [EDGE_GATEWAY.md](EDGE_GATEWAY.md) and ADR-0005
+for normalization, source health, reconnects, bounded memory buffering and replay semantics.
+Static identity/map definitions live in `identity.py` / `modbus_map.py` and are shared
+with acquisition; wire addresses, types, access and command authority are unchanged.
+MQTT, databases, durable store-and-forward, historian, twins, AI and hardware remain later.

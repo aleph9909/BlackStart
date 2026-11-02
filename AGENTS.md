@@ -57,7 +57,7 @@ Permanent engineering instructions for contributors and coding agents working on
   PID output, final command, observed state and actual owner as distinct signals.
 - Native scalar types, explicit units/conversions, access and unique identities are mandatory.
 - Source timestamps retain simulated start/end semantics; server wall time is separate.
-- Missing model values are UNAVAILABLE, never fabricated zero. Phase 4 quality work is deferred.
+- Missing model values are UNAVAILABLE, never fabricated zero. Server availability and edge quality are distinct layers.
 - Live scans do not await; wall pacing belongs only in orchestration. Keep short bridge locks
   synchronous and snapshots immutable. Multi-value request updates validate before mutation.
 - Default binds stay loopback. Development anonymous/plaintext endpoints are not production OT security.
@@ -66,7 +66,22 @@ Permanent engineering instructions for contributors and coding agents working on
   so standard monitored-item subscriptions work; preserve simulation source time and quality.
 - Keep P-101 Modbus device-local: telemetry/status and manual speed only, no plant RUN/reset coils.
 - Keep ApplicationUri/ProductUri distinct from the information-model namespace URI.
-- Do not introduce Phase 4 gateway/client subscription or polling/reconnect/buffering functionality.
+
+## Phase 4 edge invariants
+
+- Acquisition is strictly read-only: no protocol write operations or control request mutation.
+- Edge sources cross real network interfaces; import only data-only tag/map/identity contracts,
+  never ProtocolRuntime, server adapters, controls, physics or simulator services.
+- Subscribe to read-only UA telemetry; poll P-101 in contiguous FC4/FC2 batches.
+- Preserve UA simulation-epoch source time separately from server/observed UTC. Modbus
+  has no native source time; keep it null rather than bypassing the protocol.
+- Normalize status and validate native scalars; failed/unavailable acquisition never becomes GOOD zero.
+- Sources own independent health/reconnect lifecycle; fresh UA sessions rebuild monitored items.
+- Keep output FIFO and dedupe memory bounded, with visible drop/duplicate/eviction counters.
+- Retain distinct protocol observations and legitimate repeated values at new observation times.
+- Gateway output is an async normalized-record boundary; do not add Phase 5 MQTT,
+  persistence, disk spooling or later observability/fault/AI/UI functionality.
+- Document the record schema, clocks, quality, retry and replay limits in EDGE_GATEWAY.md.
 
 ## Engineering conventions
 

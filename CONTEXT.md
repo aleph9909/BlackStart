@@ -2,10 +2,12 @@
 
 ## Current phase
 
-**Phase 3 — Industrial protocols is implemented.** Future capabilities belong in ROADMAP.md.
+**Phase 4 — Edge gateway is implemented.** Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
 tag model, real OPC UA and one P-101 Modbus TCP server using asyncua and pymodbus.
+Phase 4 adds real read-only network acquisition, normalized telemetry, independent source
+recovery and bounded in-memory delivery without changing physics/control authority.
 
 ## Authoritative runtime
 
@@ -93,7 +95,9 @@ CLI time is interval end; an event at 800 s appears in the 801 s row.
 
 The baseline main commit d8ede92d95119528cefb240d52c221e79a802053 includes merged Phase 2
 PR #3 and 271 passing tests (186 Phase 1 plus 85 control cases). Phase 3 adds 35 checks,
-for 306 total. All original checks remain unchanged. Ruff, strict mypy and pytest pass.
+for 306 total on merged main a33413b912f4cd914268c18fbd96e3754642395a (Phase 3 PR #4).
+Phase 4 adds 51 cases for 357 total. All original tests remain unchanged. Ruff, strict
+mypy and pytest pass; all Phase 1–4 demonstrations exercise the real runtime paths.
 
 ## Phase 3 protocol truth
 
@@ -129,7 +133,8 @@ after materialization so pending requests stay fresh for ordinary reads. Real cl
 subscribe to changing CHWS, flow, outlet temperature and manual pump request; values,
 availability transitions and simulation source times agree with canonical snapshots.
 Default StatusValue filtering does not notify constant values for timestamp changes alone.
-No client polling or independent UA model is introduced; the Phase 4 subscriber is deferred.
+No client acquisition or independent UA model lives inside the Phase 3 server; the
+Phase 4 subscriber below consumes standard network notifications.
 
 Modbus: pymodbus >=3.13.1,<3.14, `127.0.0.1:1502`, device 1, P-101 VFD. Input registers
 30001–30006 expose flow/head/DP/final speed/state/owner; discrete inputs 10001–10003 expose
@@ -161,6 +166,45 @@ unsafe MANUAL intent cannot energize the chiller. Real integration checks also p
 startup/shutdown, stable browse identities/types/units/times, invalid writes, same-scan
 trip, reset latch, orderly shutdown and concurrent network access. See PROTOCOLS.md and
 ADR-0004 for the full contract, register map and reproducible commands.
+
+## Phase 4 acquisition truth
+
+`packages/edge` obtains telemetry only through real clients: asyncua subscriptions to
+35 read-only canonical tags, and pymodbus FC4 inputs 0–5 plus FC2 status bits 0–2.
+Static namespace identity and P-101 map definitions are shared data-only modules;
+server map/access and canonical definitions are unchanged. Percentage projections use
+floating-point scale factors so valid integer-zero STOP commands retain declared Double
+values instead of causing Modbus exception 04. Physical/control behavior is unchanged. Three Modbus status identities name
+existing RUNNING/STARTING/STOPPING bits, not new sensors or physical state.
+
+Frozen `TelemetryRecord` contains name, scalar/type/unit/classification, protocol/endpoint,
+native source timestamp, observed UTC, quality, generation/raw status/server time/error,
+process sequence and event identity. `to_dict()` exposes JSON-ready schema version 1.
+UA source time remains synthetic 2000-01-01 UTC + simulation seconds; server/observed
+UTC stays separate. Modbus source time is null. Failed reads never become GOOD zero.
+The edge quality enum supports GOOD, UNCERTAIN, BAD, UNAVAILABLE, COMMUNICATION_ERROR
+and DEVICE_ERROR; raw protocol statuses remain available.
+
+Sources independently expose immutable health and retry 1/2/4/5 s capped by default.
+UA recovery recreates its client, namespace lookup, session and all monitored items;
+Modbus recreates its client and resumes contiguous batches. Transport failures do not
+stop the other source. Standard UA StatusValue notifications are observations, not
+scan-perfect delivery. Default publishing/sampling is 250 ms, item queue 16/discard-oldest;
+Modbus poll cycle delay is 1 s. These wall-clock acquisition settings do not change dt.
+
+The single event loop emits synchronously into bounded replay suppression (4096 keys)
+and FIFO (1024 records). Overflow drops oldest with a counter. Exact same-generation
+UA source events deduplicate; new source/observation times, quality changes, generations
+and distinct protocols remain separate. The async `next_record()` / `records()` boundary
+and serialization require no transport-specific consumer logic. Everything is memory-only.
+
+`python -m services.edge_gateway` connects to independent Phase 3 services and cannot
+start or command the plant. `python -m services.edge_gateway.demo` starts the full stack
+through an independent driver and demonstrates both server outages/recovery without
+restarting the gateway. Real tests prove six request fields unchanged and only Modbus
+read function codes, plus cross-protocol quantization and shutdown during a pending
+transaction. Architectural tests forbid edge imports of runtime/server/control/physics
+and write operations. See EDGE_GATEWAY.md and ADR-0005 for the complete contract.
 
 ## Engineering operating principles for agents and PR review
 
@@ -271,8 +315,9 @@ Samples are retained in memory. This is not a validated design-grade model.
 Phase 3 is a development-only anonymous plaintext local server with narrow tested library
 extensions. No production PKI, trust lifecycle, authentication, OT segmentation or firewall
 policy is implemented. Standard server subscriptions work without guaranteed delivery
-of every scan; reconnect/resubscription and durable queues are deferred. Modbus
-has no per-register source timestamps/quality; UA multi-item writes allow partial success.
-Requests are not durably logged. Phase 4 subscription/polling gateways, normalization,
-reconnect buffering, store-and-forward and duplicate handling remain planned. MQTT,
-persistence, fault laboratory, twins, AI, hardware and UI remain unimplemented.
+of every scan; the Phase 4 edge client reconnects/resubscribes without recovering missing
+upstream samples. Modbus has no per-register source timestamps/quality; UA multi-item writes
+allow partial success. Requests are not durably logged. Edge buffer/dedupe are bounded,
+process-local and lost on exit; old replays may pass after eviction. Cross-protocol
+observations are retained separately, without reconciliation. MQTT, persistence, durable
+store-and-forward, fault laboratory, twins, AI, hardware and UI remain unimplemented.

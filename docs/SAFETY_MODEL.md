@@ -65,7 +65,7 @@ is true and safe STOP pump retention. Cross-protocol tests prove one underlying 
 
 Default endpoints bind loopback; anonymous plaintext development protocols do not claim
 production PKI, authentication or OT deployment controls. No browser/LLM write integration,
-AI policy, fault laboratory or Phase 4 gateway behavior is implemented. See PROTOCOLS.md.
+AI policy or fault laboratory is implemented. Phase 4 read-only acquisition is described below. See PROTOCOLS.md.
 
 Supervisory run/stop, reset, mode, setpoint and chiller intent are OPC UA-facing. P-101
 Modbus can request only manual pump speed; its former plant RUN/reset coils and chiller
@@ -75,3 +75,17 @@ trip, latch and OPC UA reset/restart still pass through unchanged Phase 2 author
 Server-side snapshot materialization enables ordinary OPC UA subscriptions without
 adding command authority or a Phase 4 gateway. Notification quality/source times retain
 canonical semantics; server timestamps remain wall UTC. Security posture is unchanged.
+
+## Phase 4 read-only acquisition
+
+The edge gateway has no operator request or plant command API. Sources use only real
+UA subscriptions and Modbus FC2/FC4 reads. They import no runtime, server adapters,
+controller or physics implementation; static tag/map/identity contracts carry no authority.
+The full-stack demo supplies run intent from its independent driver before acquisition.
+
+Real acceptance proves all six pending request fields unchanged while both sources
+acquire telemetry, and records Modbus PDUs to reject write-function use. An architectural
+test supplements this with forbidden imports/write calls. Existing Phase 3 network safety
+tests still prove final command gating. Edge quality/reconnect/buffering cannot alter
+permissives, equipment state, alarm state, commands or the simulation clock. Missing
+observations are explicit quality failures, never fabricated good values. See EDGE_GATEWAY.md.
