@@ -45,14 +45,15 @@ and an async consumer contract. Real network tests and the full-stack demonstrat
 verify independent server interruption/recovery and unchanged command requests.
 See EDGE_GATEWAY.md and ADR-0005. Durable downstream delivery belongs to Phase 5 below.
 
-## Phase 5 — MQTT + persistence — IN PROGRESS
+## Phase 5 — MQTT + persistence — COMPLETED
 
 Implements telemetry-only MQTT 5/QoS 1 distribution with a canonical/source-suffix topic
 namespace and unchanged edge JSON schema; typed PostgreSQL history, versioned migrations,
 event-id replay protection and transactional MQTT outbox; independent sink retries/health,
 bounded ingress loss accounting and history queries. TimescaleDB is not required at this
 scale. Ingest/publication provenance is retained; operator-command audit is not invented.
-Real-service acceptance is in progress. See TELEMETRY_PIPELINE.md and ADR-0006.
+Real PostgreSQL/Mosquitto acceptance, actual publisher-process restart and full-stack
+Phase 1–5 sink recovery pass. See TELEMETRY_PIPELINE.md and ADR-0006.
 
 ## Phase 6 — Observability — PLANNED
 

@@ -2,7 +2,7 @@
 
 ## Current phase
 
-**Phase 5 — MQTT + persistence is under acceptance validation.** Phase 4 is merged.
+**Phase 5 — MQTT + persistence is implemented.** Phase 4 is merged.
 Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
@@ -254,7 +254,12 @@ The service starts only gateway/pipeline clients against independent infrastruct
 owns isolated real native PostgreSQL/Mosquitto processes, starts plant intent from a
 separate driver and tests sink loss/recovery. CI requires native real-service acceptance
 and all demos; this managed workspace cannot run PostgreSQL as a non-root user.
-Phase 5 acceptance is still under validation. See TELEMETRY_PIPELINE.md and ADR-0006.
+Phase 5 adds 67 cases (48 unit, 19 integration/architecture) for **424 total**. All 424
+pass in required-infrastructure CI, along with Ruff, strict mypy (58 source files) and
+all Phase 1–5 demonstrations. The managed local workspace passes 407 with 17 PostgreSQL
+cases explicitly skipped; native Mosquitto is tested locally. All 357 baseline tests and
+Phase 0–4 source remain unchanged. Built-wheel verification includes the exact migration.
+See TELEMETRY_PIPELINE.md and ADR-0006.
 
 ## Engineering operating principles for agents and PR review
 

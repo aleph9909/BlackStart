@@ -294,7 +294,11 @@ Isolated owned processes provide health-checked startup and exact stop/restart c
 for acceptance, without external hosted infrastructure. `BLACKSTART_REQUIRE_TELEMETRY_TESTS=1`
 makes missing services a failure in CI. Developer runs may explicitly skip database
 acceptance when binaries or a non-root execution account are unavailable; unit/broker
-checks still run. The complete non-skipping suite and all Phase 1–5 demos run in CI.
+checks still run. The complete non-skipping suite and all Phase 1–5 demos run in CI. Acceptance records
+**424 passed** (357 unchanged baseline + 67 new cases), Ruff clean and strict mypy clean
+for 58 source files. Local managed-workspace validation is 407 passed / 17 explicitly
+skipped PostgreSQL cases, with real Mosquitto exercised locally; this is not a claim of
+local PostgreSQL execution. The built wheel includes the exact migration SQL.
 
 Phase 6 can consume MQTT schema v1 or repository queries and health snapshots. No REST
 API, metrics stack, Grafana, HMI, fault laboratory, twin, AI, hardware, command ingestion,

@@ -4,7 +4,7 @@ BlackStart is intended to become a simulated industrial cooling plant and physic
 laboratory combining process simulation, controls, industrial protocols, edge telemetry,
 fault injection, digital twins, and constrained AI operations.
 
-**Current phase: Phase 5 — MQTT + persistence, under acceptance validation.**
+**Current phase: Phase 5 — MQTT + persistence, implemented.**
 
 Today it runs a deterministic simplified chilled-water plant with:
 
