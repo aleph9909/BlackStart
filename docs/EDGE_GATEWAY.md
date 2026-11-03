@@ -321,8 +321,10 @@ described above.
 
 ## Phase 6 monitoring handoff
 
-The existing source health now also retains a cumulative acquisition-failure count;
-reconnect/session behavior and normalized-record identity are unchanged. The optional
+The existing source health now also retains a cumulative acquisition-failure count.
+Modbus reports failed health before emitting an error observation, rather than waiting
+for the second batch to finish; one failed polling cycle increments the count once.
+Reconnect/session behavior and normalized-record identity are unchanged. The optional
 service metrics exporter observes the existing gateway instance, bounded buffer/dedupe
 counters and source snapshots without another protocol client. A connected stable UA
 signal may have an old observation time; Grafana shows that signal age separately from

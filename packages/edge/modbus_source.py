@@ -93,7 +93,7 @@ class ModbusSource:
         )
 
     async def _poll(self, client: AsyncModbusTcpClient) -> None:
-        errors = []
+        cycle_failed = False
         # Two deliberately contiguous wire operations; never a request per register.
         for code, specs in ((4, self.analog_specs), (2, DISCRETE_POINTS)):
             _check_cancelled()
@@ -114,7 +114,11 @@ class ModbusSource:
             if result.isError():
                 status = result.exception_code
                 message = f"FC{code} device exception {status}"
-                errors.append(message)
+                if not cycle_failed:
+                    # Publish failed health before consumers can receive a failed observation.
+                    # The second batch awaits network I/O; count this failed cycle only once.
+                    self.health.failed(message, disconnected=False)
+                cycle_failed = True
                 for i, spec in enumerate(specs):
                     self._emit(
                         spec,
@@ -139,11 +143,11 @@ class ModbusSource:
                     self._emit(spec, value, EdgeQuality.GOOD, at, f"FC{code}:{i}")
                 except ValueError as error:
                     message = str(error)
-                    errors.append(message)
+                    if not cycle_failed:
+                        self.health.failed(message, disconnected=False)
+                    cycle_failed = True
                     self._emit(spec, None, EdgeQuality.BAD, at, f"FC{code}:{i}", error=message)
-        if errors:
-            self.health.failed("; ".join(errors), disconnected=False)
-        else:
+        if not cycle_failed:
             self.health.received(self.clock())
 
     def _failure_records(self, error: str) -> None:

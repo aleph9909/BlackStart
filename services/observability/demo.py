@@ -52,6 +52,10 @@ class DemoResult:
     permission_denials: int
     source_reconnects: int
     screenshots: int
+    ingest_latency_samples: int
+    publish_latency_samples: int
+    ingest_latency_mean_s: float
+    publish_latency_mean_s: float
 
 
 def objects(value: object) -> list[dict[str, object]]:
@@ -142,17 +146,39 @@ async def grafana_query(grafana: Grafana, target: dict[str, object]) -> dict[str
     )
 
 
-async def validate_panels(grafana: Grafana) -> tuple[int, int]:
+async def validate_panels(grafana: Grafana, *, require_data: bool = False) -> tuple[int, int]:
     sql, prom = 0, 0
     for uid, panel_id, target in query_targets():
         try:
-            frame_values(await grafana_query(grafana, target))
+            values = frame_values(await grafana_query(grafana, target))
+            if require_data and not values:
+                raise AssertionError("expected observations in the live acceptance time range")
         except Exception as error:
             raise RuntimeError(f"dashboard {uid} panel {panel_id} failed") from error
         sql += "rawSql" in target
         prom += "expr" in target
     assert sql > 0 and prom > 0
     return sql, prom
+
+
+async def latency_stats(prometheus: Prometheus) -> tuple[int, int, float, float]:
+    names = (
+        "blackstart_telemetry_ingest_latency_seconds",
+        "blackstart_telemetry_publish_latency_seconds",
+    )
+
+    async def populated() -> bool:
+        try:
+            return all([await prometheus_value(prometheus, name + "_count") > 0 for name in names])
+        except ValueError:
+            return False
+
+    await eventually(populated)
+    counts = [await prometheus_value(prometheus, name + "_count") for name in names]
+    means = [await prometheus_value(prometheus, f"{name}_sum / {name}_count") for name in names]
+    assert all(math.isfinite(value) and value > 0 and value.is_integer() for value in counts)
+    assert all(math.isfinite(value) and value >= 0 for value in means)
+    return int(counts[0]), int(counts[1]), means[0], means[1]
 
 
 async def panel_values(grafana: Grafana, uid: str, title: str) -> list[object]:
@@ -319,6 +345,8 @@ async def demonstrate(*, serve: bool = False, screenshots: Path | None = None) -
             )
             await pipeline.start()
             stack.push_async_callback(pipeline.stop)
+            # start() schedules workers; provisioning needs the committed schema now.
+            await pipeline.repository.initialize()
             password = "local-read-only-" + root.name
             await provision_reader(database.dsn, password, isolated=True)
             gateway = EdgeGateway(
@@ -366,12 +394,34 @@ async def demonstrate(*, serve: bool = False, screenshots: Path | None = None) -
             for uid in dashboards():
                 response = await api(grafana.url, "/api/dashboards/uid/" + uid)
                 assert isinstance(response.get("dashboard"), dict)
-            sql, prom = await validate_panels(grafana)
+            await latency_stats(prometheus)
+            sql, prom = await validate_panels(grafana, require_data=True)
             denials = await reader_permissions(database, password)
             print(f"GRAFANA: 4 provisioned dashboards; {sql} SQL + {prom} PromQL queries executed")
             print(
                 f"DATASOURCE: typed history SELECT succeeds; {denials} write/admin/outbox denials"
             )
+            for title, expected in (
+                ("Applied CHWS setpoint", 7.0),
+                ("Pump final command", 80.0),
+                ("External heat load", 300.0),
+            ):
+                values = await panel_values(grafana, "blackstart-plant", title)
+                assert len(values) == 1
+                value = values[0]
+                assert isinstance(value, int | float) and not isinstance(value, bool)
+                assert math.isfinite(value) and abs(value - expected) < 0.005
+            for title, expected_state in (
+                ("P-101 state", "RUNNING"),
+                ("CH-01 state", "RUNNING"),
+                ("Applied control mode", "AUTO"),
+            ):
+                assert await panel_values(grafana, "blackstart-plant", title) == [expected_state]
+            temperatures = await panel_values(grafana, "blackstart-plant", "CHWS temperature")
+            assert len(temperatures) == 1
+            temperature = temperatures[0]
+            assert isinstance(temperature, int | float) and not isinstance(temperature, bool)
+            assert math.isfinite(temperature) and 0 < temperature < 30
 
             # Current value and units travel through the real datasource.
             flow: dict[str, object] = {
@@ -422,6 +472,17 @@ async def demonstrate(*, serve: bool = False, screenshots: Path | None = None) -
             await eventually(queued)
             await metric_is(prometheus, "blackstart_mqtt_up", 0)
             assert await prometheus_value(prometheus, "blackstart_postgres_up") == 1
+
+            async def backlog_observed() -> bool:
+                return (
+                    await prometheus_value(prometheus, "blackstart_mqtt_outbox_pending") > 0
+                    and await prometheus_value(
+                        prometheus, "blackstart_telemetry_outbox_oldest_age_seconds"
+                    )
+                    > 0
+                )
+
+            await eventually(backlog_observed)
             checkpoint = (await pipeline.repository.pending(1024))[-1].id
             await broker.start()
             await metric_is(prometheus, "blackstart_mqtt_up", 1)
@@ -481,7 +542,8 @@ async def demonstrate(*, serve: bool = False, screenshots: Path | None = None) -
             await metric_is(prometheus, 'blackstart_edge_source_up{protocol="opcua"}', 1)
             assert intent == {n: runtime.snapshot()[n] for n in intent}
             assert not simulation_task.done() and not consumer.done()
-            await validate_panels(grafana)
+            await validate_panels(grafana, require_data=True)
+            ingest_count, publish_count, ingest_mean, publish_mean = await latency_stats(prometheus)
             print(
                 "SOURCE OUTAGES: independent Modbus/UA failure and recovery; bad value remains null"
             )
@@ -502,6 +564,10 @@ async def demonstrate(*, serve: bool = False, screenshots: Path | None = None) -
                 denials,
                 sum(s.reconnect_count for s in gateway.health.values()),
                 captured,
+                ingest_count,
+                publish_count,
+                ingest_mean,
+                publish_mean,
             )
             if screenshots is not None:
                 (screenshots / "acceptance.json").write_text(

@@ -303,7 +303,9 @@ Legacy v1 and run-scoped identity-v2 events remain readable; no migration is cha
 instances in `services.telemetry_pipeline` when `--metrics-port` is selected. Official
 prometheus_client provides exposition, isolated registries, process metrics and bounded
 histograms. A cumulative edge acquisition-failure count and neutral post-commit/PUBACK
-observer hooks provide missing monitoring facts. Observer failures are isolated/counted,
+observer hooks provide missing monitoring facts. Modbus marks failed health before
+emitting device/validation-error observations, counting a failed polling cycle once;
+consumers cannot observe a failed record while that source still reports healthy. Observer failures are isolated/counted,
 not a reason to abort telemetry. A separate bounded-time asynchronous query samples only
 pending outbox rows; scrapes do no SQL. Unknown counts/ages and negative-clock outbox
 ages are NaN. Ingest latency is observed UTC to commit acknowledgement; publish latency

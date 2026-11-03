@@ -108,6 +108,9 @@ def test_full_phase1_through_phase6_real_queries_outages_and_read_only_role():
     assert result.history_rows >= 2
     assert result.permission_denials == 10
     assert result.source_reconnects >= 2
+    assert result.ingest_latency_samples > 0 and result.publish_latency_samples > 0
+    assert math.isfinite(result.ingest_latency_mean_s) and result.ingest_latency_mean_s >= 0
+    assert math.isfinite(result.publish_latency_mean_s) and result.publish_latency_mean_s >= 0
 
 
 def test_reader_provisioning_refuses_existing_role_membership_or_object_ownership(tmp_path):
@@ -136,6 +139,29 @@ def test_reader_provisioning_refuses_existing_role_membership_or_object_ownershi
                     await provision_reader(database.dsn, "test-password")
                 assert await connection.fetchval("SELECT to_regnamespace('owned') IS NOT NULL")
                 await connection.execute("DROP SCHEMA owned")
+                await provision_reader(database.dsn, "test-password")
+                for grant, revoke in (
+                    (
+                        "GRANT SELECT ON blackstart.mqtt_outbox TO PUBLIC",
+                        "REVOKE SELECT ON blackstart.mqtt_outbox FROM PUBLIC",
+                    ),
+                    (
+                        "GRANT UPDATE ON blackstart.telemetry_events TO PUBLIC",
+                        "REVOKE UPDATE ON blackstart.telemetry_events FROM PUBLIC",
+                    ),
+                ):
+                    await connection.execute(grant)
+                    with pytest.raises(ValueError, match="PUBLIC privileges"):
+                        await provision_reader(database.dsn, "test-password")
+                    # Refusing setup must preserve the existing PUBLIC policy.
+                    privilege = "SELECT" if "mqtt_outbox" in grant else "UPDATE"
+                    table = "mqtt_outbox" if privilege == "SELECT" else "telemetry_events"
+                    assert await connection.fetchval(
+                        "SELECT has_table_privilege('blackstart_grafana',$1,$2)",
+                        "blackstart." + table,
+                        privilege,
+                    )
+                    await connection.execute(revoke)
                 await provision_reader(database.dsn, "test-password")
             finally:
                 await connection.close()

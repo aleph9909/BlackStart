@@ -103,6 +103,23 @@ async def provision_reader(dsn: str, password: str, *, isolated: bool = False) -
                 await connection.execute(f"REVOKE TEMPORARY ON DATABASE {quoted} FROM PUBLIC")
                 await connection.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
                 await connection.execute("REVOKE CREATE ON SCHEMA blackstart FROM PUBLIC")
+            # NOINHERIT does not suppress PUBLIC grants. Refuse an unsafe shared
+            # schema policy without changing privileges belonging to other users.
+            unsafe_public = await connection.fetchval(
+                "SELECT has_schema_privilege($1, 'blackstart', 'CREATE') OR EXISTS ("
+                "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                "WHERE n.nspname='blackstart' AND c.relkind IN ('r','p','v','m','f') AND ("
+                "(c.relname='telemetry_events' AND has_table_privilege($1,c.oid,"
+                "'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) OR "
+                "(c.relname<>'telemetry_events' AND has_table_privilege($1,c.oid,"
+                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))) OR EXISTS ("
+                "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                "WHERE n.nspname='blackstart' AND c.relkind='S' "
+                "AND has_sequence_privilege($1,c.oid,'USAGE,SELECT,UPDATE'))",
+                GRAFANA_ROLE,
+            )
+            if unsafe_public:
+                raise ValueError("PUBLIC privileges prevent a SELECT-only Grafana history role")
     finally:
         await connection.close()
 
