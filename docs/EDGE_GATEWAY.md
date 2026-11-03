@@ -106,6 +106,8 @@ timestamps and `schema_version=1`; it exposes no UA Node or Modbus response obje
 | `quality` | Enum described below |
 | `sequence` | Increasing accepted-record counter within this gateway process |
 | `event_id` | SHA-256 of the documented event identity |
+| `identity_version` | 2 for run-scoped records; absent on legacy v1 records |
+| `source_metadata.source_run_id` | Canonical UUID4 shared by both protocols for one acquisition run; absent on legacy records |
 | `source_metadata.address` | Canonical UA string NodeId identifier or `FC4:0` / `FC2:0` wire location |
 | `source_metadata.generation` | Successful source session generation (first connection 1) |
 | `source_metadata.clock` | `simulation_epoch_2000_utc` or `not_provided` |
@@ -189,20 +191,58 @@ surface through the consumer after queued records drain; they are not silently r
 
 ## Duplicate identity and bounded output
 
-An exact event key is SHA-256 of JSON containing, in order: canonical name, source
+An identity-v1 event key is SHA-256 of JSON containing, in order: canonical name, source
 protocol, endpoint, session generation, native source timestamp **or exact observed
 timestamp when no source timestamp exists**, data type, value, quality and raw status.
 Sequence and UA arrival/server times are excluded. Thus an exact UA replay in the same
 session is suppressed; a later source-time observation with the same value is retained.
 Independent Modbus polls use exact receive time, not rounded buckets or value-only
 deduplication. Changed quality/raw status and a new session generation remain distinct.
-Generation also retains initial snapshots after a source simulation clock restarts.
+Generation retains initial snapshots after a reconnect, including when source simulation
+time restarts with the connection.
 Matching UA/Modbus names and values are always separate transport events.
+
+### Acquisition-run identity and compatibility
+
+An acquisition run is the single lifecycle of one `EdgeGateway` instance. Its constructor
+creates `source_run_id = str(uuid4())` once; `start()` cannot reuse a started instance.
+The gateway's shared `_emit()` attaches this ID to frozen source metadata **before**
+deduplication and sequence assignment. Both OPC UA and Modbus normalized observations,
+including validation/device/communication failures, therefore carry the same run ID.
+Standalone normalization without a gateway can still represent legacy records.
+
+Source generations remain per-protocol successful-connection counters. Reconnecting either
+source increments its own generation and preserves the acquisition-run UUID. A new gateway
+instance gets a fresh UUID even if source endpoints, generation, deterministic simulation
+values, synthetic source time and observed time all repeat. Physics and controls do not
+create or consume this identity. UUID uniqueness is probabilistic, not a distributed service.
+
+Run-scoped records use **identity version 2**: prepend `[2, source_run_id]` to the v1
+identity list above, then hash using the existing Python `json.dumps(..., allow_nan=False)`
+UTF-8 encoding (default separators and escaping). Arrival sequence, server time and observed
+time when native source time exists remain excluded. Exact same-run source replay keeps the
+same ID; another generation or protocol remains distinct. A replay of an already emitted
+record preserves its run ID; reacquiring it through a new gateway is a new observation.
+
+The payload stays **schema version 1**, with additive `identity_version=2` and
+`source_metadata.source_run_id` fields on new records. The record's `identity_version`
+property is derived from run-ID presence, so no inconsistent internal version is stored.
+Records without a run ID retain the exact original v1 hash and serialized shape; their
+missing identity version means 1. Decoding validates supported versions, canonical UUIDs,
+version/run-field consistency and the event hash, without silently upgrading old records.
+Legacy repeated-run collisions remain possible for legacy data only.
+
+Serialization, PostgreSQL history and MQTT retries carry the original record/run identity;
+they never allocate one. A publisher restart resumes exact committed outbox bytes even if
+new acquisition in that process has a different run UUID. No new database column or migration
+is needed: existing outbox payload bytes preserve both additive fields for reconstruction.
+Replay idempotency begins at the source record and durable protection begins at commit;
+bounded precommit memory, upstream gaps and at-least-once MQTT delivery remain limitations.
 
 `EventDeduplicator` holds at most **4096** keys by default, FIFO eviction; duplicate
 hits do not refresh insertion order. `duplicate_records` and `evicted_keys` are visible
 counters. Replays beyond eviction may pass. This is bounded process-local replay
-suppression, not a globally unique identity, persistent exactly-once guarantee or
+suppression, not a persistent exactly-once guarantee or
 cross-protocol reconciliation. Source sequence gaps/scan loss cannot be reconstructed.
 
 `EdgeBuffer` defaults to **1024** records, FIFO with **drop oldest** on overflow and
@@ -275,4 +315,5 @@ external server interoperability are not claimed. Subscription scan loss, wall-c
 ordering and Modbus source-time limitations remain explicit. No MQTT, database, disk
 spool, historian, metrics dashboard, fault framework, twin, AI, UI or hardware is added
 inside this acquisition layer. Phase 5 downstream transport/storage remains separate;
-it does not change the Phase 4 clock, quality, identity or memory contract.
+it preserves the Phase 4 clock, quality and memory contracts and the versioned identity
+described above.

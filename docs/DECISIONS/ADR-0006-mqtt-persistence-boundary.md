@@ -29,13 +29,23 @@ Versioned/checksummed packaged SQL migrations replace implicit per-record schema
 Atomically insert telemetry and MQTT outbox intent in one transaction. PostgreSQL commit
 is the durability boundary. A unique Phase 4 event_id makes exact replay harmless;
 outbox event/topic uniqueness prevents duplicate intent. Database surrogate IDs remain
-storage identities. The Phase 4 process/source-generation identity is not globally unique
-forever: fresh simulated runs can collide, and first committed event wins. A stronger
-cross-process identity must be an explicit future versioned decision.
+storage identities. New gateway records use acquisition-run identity v2: one UUID4 is
+created at gateway construction, attached before edge deduplication, and shared by both
+protocols across reconnect generations. Hash input prepends version/run ID to the exact
+legacy identity list. Independent identical experiments therefore persist separately;
+first committed observation still wins for an exact same-run replay.
+
+Keep payload schema v1 with additive identity version/run metadata. Legacy envelopes
+without those fields retain their exact original identity-v1 verification and serialized
+shape, including their old collision limitation. Existing outbox BYTEA payload storage
+already preserves the fields and is the historical reconstruction source: no query column
+or migration is needed, and committed migration 0001/checksum remains unchanged. Unknown
+or inconsistent identity versions fail explicitly; legacy payloads remain readable.
 
 An independent publisher selects pending rows by increasing ID, publishes QoS 1 and
 marks them only after PUBACK. Failed/pending rows survive broker outages and process
-restart. A crash or database failure after PUBACK but before the mark can replay an event;
+restart, preserving the exact committed event/run identity regardless of any new gateway
+or publisher runtime in the restarted process. A crash or database failure after PUBACK but before the mark can replay an event;
 delivery is at least once, not distributed exactly once. One publisher per schema is
 the supported deployment; no multi-worker leases or global chronology are promised.
 

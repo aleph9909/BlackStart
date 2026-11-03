@@ -17,7 +17,9 @@ import aiomqtt
 import asyncpg
 import pytest
 
+from packages.edge.gateway import EdgeGateway
 from packages.edge.health import Backoff
+from packages.edge.modbus_source import ModbusConfig
 from packages.edge.models import (
     EdgeQuality,
     SourceClock,
@@ -25,13 +27,24 @@ from packages.edge.models import (
     SourceProtocol,
     TelemetryRecord,
 )
+from packages.edge.opcua_source import OpcUaConfig
+from packages.protocols.modbus import ModbusServer
+from packages.protocols.opcua import OpcUaServer
+from packages.protocols.runtime import ProtocolRuntime
 from packages.protocols.tags import DataType
 from packages.telemetry.config import DatabaseConfig, MqttConfig, PipelineConfig
 from packages.telemetry.health import SinkState
 from packages.telemetry.pipeline import TelemetryPipeline
 from packages.telemetry.repository import TelemetryRepository
-from packages.telemetry.serialization import serialize
-from services.telemetry_pipeline.development import Mosquitto, Postgres, mosquitto_bin, postgres_bin
+from packages.telemetry.serialization import deserialize, serialize
+from services.industrial_protocols.runtime import IndustrialSimulation
+from services.telemetry_pipeline.development import (
+    Mosquitto,
+    Postgres,
+    free_port,
+    mosquitto_bin,
+    postgres_bin,
+)
 
 
 def sample(index=0, **changes):
@@ -274,11 +287,14 @@ def test_pipeline_publishes_committed_payload_and_preserves_dual_sources(tmp_pat
         ):
             await subscriber.subscribe("blackstart/v1/telemetry/#", qos=1)
             async with TelemetryPipeline(fixture.config, fixture.mqtt) as pipeline:
-                ua = sample()
+                run_id = EdgeGateway().source_run_id
+                ua = sample(metadata=replace(sample().metadata, source_run_id=run_id))
                 mb = sample(
                     source_protocol=SourceProtocol.MODBUS_TCP,
                     source_timestamp=None,
-                    metadata=SourceMetadata("FC4:0", 1, SourceClock.NOT_PROVIDED),
+                    metadata=SourceMetadata(
+                        "FC4:0", 1, SourceClock.NOT_PROVIDED, source_run_id=run_id
+                    ),
                 )
 
                 async def records():
@@ -293,6 +309,12 @@ def test_pipeline_publishes_committed_payload_and_preserves_dual_sources(tmp_pat
                     ua.event_id,
                     mb.event_id,
                 }
+                for message in received:
+                    expected = ua if str(message.topic).endswith("/opcua") else mb
+                    assert bytes(message.payload) == serialize(expected)
+                    assert deserialize(bytes(message.payload)) == expected
+                    assert json.loads(message.payload)["identity_version"] == 2
+                    assert expected.metadata.source_run_id == run_id
                 assert all(m.qos == 1 and m.retain is False for m in received)
                 await eventually(lambda: pipeline.health.published_records == 2)
                 assert pipeline.health.stored_events == 2 and pipeline.health.duplicate_events == 1
@@ -367,12 +389,20 @@ def test_database_outage_is_bounded_counted_and_recovers(tmp_path):
     asyncio.run(check())
 
 
-def test_outbox_survives_actual_publisher_process_restart(tmp_path):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_outbox_survives_actual_publisher_process_restart(tmp_path, legacy):
     async def check():
         async with lab(tmp_path) as fixture:
             await fixture.broker.stop()
-            record = sample()
-            await fixture.repo.store(record)
+            payload = (Path(__file__).parents[1] / "fixtures/legacy-telemetry-v1.json").read_bytes()
+            record = deserialize(payload)
+            if not legacy:
+                record = replace(
+                    record,
+                    metadata=replace(record.metadata, source_run_id=EdgeGateway().source_run_id),
+                )
+            assert await fixture.repo.store(record)
+            committed = (await fixture.repo.pending(1))[0]
             environment = {**os.environ, "BLACKSTART_POSTGRES_DSN": fixture.db.dsn}
             args = [
                 sys.executable,
@@ -418,7 +448,12 @@ def test_outbox_survives_actual_publisher_process_restart(tmp_path):
                 )
                 try:
                     received = (await messages(subscriber, 1))[0]
-                    assert json.loads(received.payload)["event_id"] == record.event_id
+                    assert bytes(received.payload) == committed.payload == serialize(record)
+                    restored = deserialize(bytes(received.payload))
+                    assert restored == record
+                    assert restored.event_id == record.event_id
+                    assert restored.metadata.source_run_id == record.metadata.source_run_id
+                    assert restored.identity_version == (1 if legacy else 2)
                     out, error = await asyncio.wait_for(process.communicate(), 10)
                     assert process.returncode == 0, error.decode()
                     assert b"published=1" in out
@@ -427,6 +462,9 @@ def test_outbox_survives_actual_publisher_process_restart(tmp_path):
                         process.kill()
                         await process.wait()
             assert await fixture.repo.pending_count() == 0
+            assert await fixture.repo.pool.fetchval("SELECT count(*) FROM telemetry_events") == 1
+            assert await fixture.repo.pool.fetchval("SELECT count(*) FROM mqtt_outbox") == 1
+            assert (await fixture.repo.latest(record.canonical_name)).record == record
 
     asyncio.run(check())
 
@@ -537,5 +575,85 @@ def test_database_restart_under_concurrent_ingest_and_outbox_queries(tmp_path):
                 if not producer.done():
                     producer.cancel()
                 await asyncio.gather(producer, return_exceptions=True)
+
+    asyncio.run(check())
+
+
+def test_identical_independent_simulation_runs_persist_without_collision(tmp_path):
+    async def check():
+        endpoint = f"opc.tcp://127.0.0.1:{free_port()}/blackstart/"
+        modbus_port = free_port()
+        observed = sample().observed_timestamp
+
+        async def acquire_run():
+            # Same deterministic experiment, endpoints, clock and first source generations.
+            runtime = ProtocolRuntime()
+            runtime.write({"request.run": True})
+            simulation = IndustrialSimulation(runtime)
+            for _ in range(20):
+                simulation.step()
+            async with (
+                OpcUaServer(runtime, endpoint),
+                ModbusServer(runtime, port=modbus_port),
+                EdgeGateway(
+                    opcua=OpcUaConfig(endpoint, publishing_interval_ms=20, sampling_interval_ms=10),
+                    modbus=ModbusConfig(port=modbus_port, polling_interval_s=0.03),
+                    clock=lambda: observed,
+                ) as gateway,
+            ):
+                found = {}
+                async with asyncio.timeout(10):
+                    while len(found) < 2:
+                        record = await gateway.next_record()
+                        if record.canonical_name == "pump.p101.flow":
+                            assert record.quality == EdgeQuality.GOOD
+                            found[record.source_protocol] = record
+                assert all(
+                    r.metadata.source_run_id == gateway.source_run_id for r in found.values()
+                )
+                return gateway.source_run_id, found
+
+        async with lab(tmp_path) as fixture:
+            run_a, observations_a = await acquire_run()
+            run_b, observations_b = await acquire_run()
+            assert run_a != run_b
+            a, b = observations_a[SourceProtocol.OPC_UA], observations_b[SourceProtocol.OPC_UA]
+            assert a.value == b.value == 16.0
+            assert a.source_timestamp == b.source_timestamp == (
+                datetime(2000, 1, 1, tzinfo=UTC) + timedelta(seconds=19)
+            )
+            assert a.source_endpoint == b.source_endpoint == endpoint
+            assert a.observed_timestamp == b.observed_timestamp == observed
+            assert a.metadata.generation == b.metadata.generation == 1
+            assert a.identity_version == b.identity_version == 2
+            assert a.event_id != b.event_id
+            for record in (a, b):
+                # Removing the new run field reproduces the old collision.
+                legacy = replace(record, metadata=replace(record.metadata, source_run_id=None))
+                if record is a:
+                    old_id = legacy.event_id
+                else:
+                    assert legacy.event_id == old_id
+                assert await fixture.repo.store(record)
+            assert await fixture.repo.pool.fetchval("SELECT count(*) FROM telemetry_events") == 2
+            assert await fixture.repo.pool.fetchval("SELECT count(*) FROM mqtt_outbox") == 2
+            assert not await fixture.repo.store(a)
+            assert not await fixture.repo.store(deserialize(serialize(a)))
+            assert await fixture.repo.pool.fetchval("SELECT count(*) FROM telemetry_events") == 2
+            assert await fixture.repo.pending_count() == 2
+            await fixture.repo.close()
+            await fixture.repo.initialize()  # Reuse the existing checksummed schema unchanged.
+            history = await fixture.repo.history(
+                a.canonical_name, observed, observed + timedelta(seconds=1)
+            )
+            assert [event.record for event in history] == [a, b]
+            assert [event.record.event_id for event in history] == [a.event_id, b.event_id]
+            assert [event.record.identity_version for event in history] == [2, 2]
+            assert [event.record.metadata.source_run_id for event in history] == [run_a, run_b]
+            for observations in (observations_a, observations_b):
+                ua = observations[SourceProtocol.OPC_UA]
+                mb = observations[SourceProtocol.MODBUS_TCP]
+                assert ua.metadata.source_run_id == mb.metadata.source_run_id
+                assert ua.value == mb.value == 16.0 and ua.event_id != mb.event_id
 
     asyncio.run(check())

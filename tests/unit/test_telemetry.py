@@ -3,6 +3,7 @@
 import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -203,3 +204,77 @@ def test_pipeline_cannot_accept_before_start():
 def test_postgres_unrepresentable_text_rejected_before_retry_loop():
     with pytest.raises(ValueError):
         serialize(sample(data_type=DataType.STRING, value="bad\x00text"))
+
+
+RUN_A = "7c6e0000-0000-4000-8000-000000000001"
+RUN_B = "7c6e0000-0000-4000-8000-000000000002"
+
+
+def test_frozen_legacy_payload_preserves_original_identity_and_bytes():
+    payload = (Path(__file__).parents[1] / "fixtures/legacy-telemetry-v1.json").read_bytes()
+    restored = deserialize(payload)
+    assert restored == sample()
+    assert restored.identity_version == 1 and restored.metadata.source_run_id is None
+    assert restored.event_id == "d0de3386ac35ce21bd1f5cb8d27ce9c4b8a8a22e55ee2df6a243212d9a789147"
+    assert serialize(restored) == payload
+
+
+@pytest.mark.parametrize("protocol", list(SourceProtocol))
+def test_run_identity_distinguishes_identical_events_and_preserves_exact_replay(protocol):
+    legacy = sample(source_protocol=protocol)
+    a = replace(legacy, metadata=replace(legacy.metadata, source_run_id=RUN_A))
+    b = replace(a, metadata=replace(a.metadata, source_run_id=RUN_B))
+    assert a.event_id != b.event_id != legacy.event_id
+    assert a.identity_version == b.identity_version == 2
+    assert deserialize(serialize(a)) == a
+    assert deserialize(serialize(a)).event_id == a.event_id
+    assert serialize(a) == serialize(a)
+    assert json.loads(serialize(a))["source_metadata"]["source_run_id"] == RUN_A
+    assert json.loads(serialize(a))["identity_version"] == 2
+    assert replace(a, sequence=999).event_id == a.event_id
+    assert replace(a, metadata=replace(a.metadata, generation=2)).event_id != a.event_id
+    if protocol == SourceProtocol.OPC_UA:
+        assert a.event_id == "81d6ecb7763a8ae247babe6c6f648d0ec0784b3cf8b622211896e168e93bb863"
+        assert replace(a, observed_timestamp=datetime.now(UTC)).event_id == a.event_id
+
+
+@pytest.mark.parametrize("quality", list(EdgeQuality))
+def test_v2_preserves_identity_metadata_clocks_types_and_quality(quality):
+    legacy = sample(value=16.0 if quality == EdgeQuality.GOOD else None, quality=quality)
+    record = replace(legacy, metadata=replace(legacy.metadata, source_run_id=RUN_A))
+    restored = deserialize(serialize(record))
+    assert restored == record and restored.event_id == record.event_id
+    assert restored.identity_version == 2
+
+
+@pytest.mark.parametrize(
+    "version,run_id",
+    [
+        (3, RUN_A),
+        (True, RUN_A),
+        (1, RUN_A),
+        (None, RUN_A),
+        (2, None),
+        (2, ""),
+        (2, "not-a-uuid"),
+        (2, 123),
+        (2, RUN_A.upper()),
+    ],
+)
+def test_identity_version_and_run_id_cannot_be_missing_mismatched_or_malformed(version, run_id):
+    envelope = sample().to_dict()
+    if version is not None:
+        envelope["identity_version"] = version
+    if run_id is not None:
+        envelope["source_metadata"]["source_run_id"] = run_id
+    with pytest.raises(ValueError):
+        deserialize(json.dumps(envelope).encode())
+
+
+def test_changed_run_identity_cannot_validate_an_existing_event_id():
+    legacy = sample()
+    record = replace(legacy, metadata=replace(legacy.metadata, source_run_id=RUN_A))
+    envelope = record.to_dict()
+    envelope["source_metadata"]["source_run_id"] = RUN_B
+    with pytest.raises(ValueError, match="identity mismatch"):
+        deserialize(json.dumps(envelope).encode())

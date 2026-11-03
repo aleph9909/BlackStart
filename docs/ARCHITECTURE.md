@@ -181,7 +181,10 @@ rows by ID and marks them after acknowledgement. Transport failure and process r
 can replay a publication; they cannot erase committed intent. Sink retry/health are
 independent; database outage memory is finite and overflow is counted.
 
-Schema v1 payloads, quality and native/observed/server clocks remain unchanged. SQL
+Schema v1 adds acquisition-run UUID metadata and identity version 2 for new gateway
+records; legacy identity v1 remains readable unchanged. The gateway owns UUID creation
+and attaches it before deduplication; telemetry transports preserve it through history
+and publisher restart. Quality and native/observed/server clocks remain unchanged. SQL
 TIMESTAMPTZ query columns preserve instants; exact durable payload bytes preserve original
 offsets/identity for history restoration. No synthetic Modbus source timestamp or globally
 ordered physical chronology is inferred. PostgreSQL commit is the durability boundary;

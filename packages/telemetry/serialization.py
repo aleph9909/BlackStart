@@ -1,4 +1,4 @@
-"""Version 1 is the unchanged Phase 4 contract, serialized deterministically."""
+"""Schema v1 with legacy v1 and acquisition-run v2 identities, encoded deterministically."""
 
 import json
 import math
@@ -76,6 +76,10 @@ def deserialize(payload: bytes) -> TelemetryRecord:
 
     if integer(fields, "schema_version") != 1:
         raise ValueError("unsupported telemetry schema")
+    identity_version = integer(fields, "identity_version") if "identity_version" in fields else 1
+    source_run_id = text(metadata, "source_run_id") if "source_run_id" in metadata else None
+    if identity_version not in (1, 2) or (identity_version == 2) != (source_run_id is not None):
+        raise ValueError("unsupported or inconsistent telemetry identity version")
     value = fields["value"]
     if value is not None and not isinstance(value, (float, bool, str)):
         raise ValueError("invalid scalar")
@@ -100,6 +104,7 @@ def deserialize(payload: bytes) -> TelemetryRecord:
             None if metadata["raw_status"] is None else integer(metadata, "raw_status"),
             stamp(metadata, "server_timestamp"),
             None if metadata["error"] is None else text(metadata, "error"),
+            source_run_id,
         ),
         integer(fields, "sequence"),
     )

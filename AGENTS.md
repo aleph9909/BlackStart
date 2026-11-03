@@ -89,7 +89,7 @@ Permanent engineering instructions for contributors and coding agents working on
 - MQTT is telemetry-only, with no subscriptions/command ingestion or plant write path.
 - Reuse schema v1, canonical identities, types/units/classification, quality and source/observed clocks.
 - Atomically commit typed telemetry and outbox intent before MQTT publication; mark only after QoS 1 acknowledgement.
-- Preserve event_id replay idempotency and its process/source-generation limitations; never claim end-to-end exactly-once.
+- Preserve event_id replay idempotency: new gateway runs use UUID-scoped identity v2; legacy records retain v1 verification. Never claim end-to-end exactly-once.
 - Keep ingress bounded/drop-counted. PostgreSQL commit is the durability boundary; DB outages beyond memory capacity lose records explicitly.
 - Retry only transient infrastructure failures; schema/auth/data/programming errors must surface.
 - Use real PostgreSQL/Mosquitto acceptance, including restart/outage/rollback, and package versioned SQL migrations.

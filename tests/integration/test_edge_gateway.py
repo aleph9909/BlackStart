@@ -117,6 +117,11 @@ def test_live_normalized_dual_protocol_metadata_and_readonly_boundary():
                     item = await fixture.gateway.next_record()
                     observed[item.source_protocol, item.canonical_name] = item
             assert len(READ_ONLY_POINTS) == 35
+            assert all(
+                item.metadata.source_run_id == fixture.gateway.source_run_id
+                and item.identity_version == 2
+                for item in observed.values()
+            )
             assert all(item.quality == EdgeQuality.GOOD for item in observed.values())
             for name in (
                 "pump.p101.flow",
@@ -186,6 +191,8 @@ def test_unavailable_real_reads_are_not_zero_and_quality_recovers():
             )
             assert ua.quality == mb.quality == EdgeQuality.UNAVAILABLE
             assert ua.value is mb.value is None
+            assert ua.metadata.source_run_id == mb.metadata.source_run_id
+            assert ua.metadata.source_run_id == fixture.gateway.source_run_id
             assert mb.metadata.raw_status == 4
             assert ua.metadata.raw_status is not None
             fixture.simulation.step()
@@ -212,6 +219,7 @@ def test_real_modbus_device_exception_keeps_opcua_acquisition_alive():
             )
             assert failed.quality == EdgeQuality.DEVICE_ERROR
             assert failed.value is None and failed.metadata.raw_status == 11
+            assert failed.metadata.source_run_id == fixture.gateway.source_run_id
             fixture.simulation.step()
             await fixture.ua.publish_snapshot(fixture.runtime.snapshot())
             ua = await until(fixture.gateway, lambda r: r.source_protocol == SourceProtocol.OPC_UA)
@@ -241,6 +249,7 @@ def test_slow_consumer_is_bounded_and_shutdown_drains_memory():
             assert len(fixture.gateway.buffer) <= 3
         records = [r async for r in fixture.gateway.records()]
         assert 0 < len(records) <= 3
+        assert all(r.metadata.source_run_id == fixture.gateway.source_run_id for r in records)
         assert [r.sequence for r in records] == sorted(r.sequence for r in records)
 
     asyncio.run(check())

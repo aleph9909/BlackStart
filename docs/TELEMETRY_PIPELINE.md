@@ -82,15 +82,17 @@ No retained current-status namespace or separate event taxonomy is introduced.
 
 `serialization.serialize(record)` reuses `record.to_dict()` exactly, with schema version
 **1**, sorted JSON keys, compact separators, UTF-8 and no NaN/Infinity. This one serializer
-is used for durable outbox bytes and network publication. It preserves:
+is used for durable outbox bytes and network publication. Identity-v2 gateway records add
+`identity_version=2` and `source_metadata.source_run_id`; legacy records retain their exact
+original shape and hash. It preserves:
 
 | Field group | Fields |
 |---|---|
-| Identity | `schema_version`, `event_id`, `sequence`, `canonical_name` |
+| Identity | `schema_version`, `identity_version` (new records), `event_id`, `sequence`, `canonical_name` |
 | Meaning/value | `value`, `data_type`, `engineering_unit`, `classification`, `quality` |
 | Provenance | `source_protocol`, `source_endpoint` |
 | Time | `source_timestamp`, `observed_timestamp` |
-| Metadata | `address`, `generation`, `clock`, `raw_status`, `server_timestamp`, `error` inside `source_metadata` |
+| Metadata | `address`, `generation`, `clock`, `raw_status`, `server_timestamp`, `error`, optional `source_run_id` inside `source_metadata` |
 
 Double values must be finite Python floats; Boolean and String values retain their
 native types. There is no bool/number/string coercion. Missing values remain null with
@@ -147,11 +149,32 @@ committed observation wins; a replay with a later receive time does not rewrite 
 Outbox failure rolls back its telemetry insert. Database surrogate IDs are not canonical
 telemetry identities. Sequence gaps from rolled-back inserts are normal.
 
-Phase 4 event identity is process/source-generation-oriented. It is not globally unique
-forever: restarting the same simulation/session generation at the same source times and
-values can collide with prior history. Phase 5 deliberately retains that contract and
-its unique-key replay semantics. A future stronger identity needs an explicit versioned
-design; the database surrogate does not silently change source identity.
+### Acquisition-run identity
+
+Each `EdgeGateway` constructor generates one UUID4 acquisition-run identity; its shared
+emit boundary adds it to both protocols' records before deduplication. A run is one gateway
+instance's acquisition lifecycle. Reconnects retain this ID and increment the independent
+source generation; a new gateway gets a new ID. Thus repeated deterministic simulations
+with identical source times, values, endpoints and generation 1 persist independently.
+
+Identity v2 hashes `[2, source_run_id, ...legacy_identity_fields]` using the existing
+deterministic JSON list encoding. The remaining fields, timestamp selection and exclusions
+are unchanged; see [EDGE_GATEWAY.md](EDGE_GATEWAY.md#acquisition-run-identity-and-compatibility)
+for the exact algorithm. Identical same-run source events retain their ID, and exact replay
+still inserts neither duplicate telemetry nor duplicate outbox intent. Matching dual-protocol
+values remain separate. Serialization, persistence and publication never regenerate run IDs.
+
+Payload schema remains v1 with two additive fields. `deserialize()` accepts legacy payloads
+without either field, verifies the original identity-v1 hash, and preserves their bytes when
+reserialized. Version 2 requires a canonical UUID run field; unknown/mismatched versions or
+hashes fail explicitly. Old committed outbox bytes remain publishable without decoding or
+rewriting. Legacy identity collisions are preserved as legacy semantics, not reinterpreted.
+
+Migration `0001` and its checksum are **unchanged**. Existing BYTEA outbox envelopes already
+preserve the new fields for history reconstruction; current queries need no new indexed
+columns, so no follow-up migration is necessary. The database schema-version constraint
+remains 1 and the existing unique event ID still owns durable replay protection. UUID4
+uniqueness is probabilistic; no globally distributed exactly-once guarantee is claimed.
 
 ## Outbox, health, retries and bounded loss
 
@@ -160,7 +183,9 @@ continue entering PostgreSQL and outbox intent remains durable. Broker recovery 
 fresh MQTT session and resumes ascending outbox-ID processing. Neither failure deletes
 pending rows. Publication attempts increment before send; failure keeps the row pending
 and records the error class; PUBACK precedes the publication timestamp update. A Phase 5
-process restart can resume the same committed backlog using `--outbox-only`.
+process restart can resume the same committed backlog using `--outbox-only`. The publisher
+sends the exact stored bytes, preserving event ID, acquisition-run ID and identity version;
+a publisher runtime/client identity never replaces acquisition provenance.
 
 One publisher per database schema is the supported development deployment. Selection
 order is stable within that publisher, not a global multi-worker or physical-time order.
@@ -309,13 +334,19 @@ for acceptance, without external hosted infrastructure. `BLACKSTART_REQUIRE_TELE
 makes missing services a failure in CI. Developer runs may explicitly skip database
 acceptance when binaries or a non-root execution account are unavailable; unit/broker
 checks still run. The complete non-skipping suite and all Phase 1–5 demos run in CI. Acceptance records
-**424 passed** (357 unchanged baseline + 67 new cases), Ruff clean and strict mypy clean
-for 58 source files. Local managed-workspace validation is 407 passed / 17 explicitly
-skipped PostgreSQL cases, with real Mosquitto exercised locally; this is not a claim of
-local PostgreSQL execution. The built wheel includes the exact migration SQL.
+an initial **424 passed** (357 baseline + 67 Phase 5 cases). The final identity fix adds
+22 regression cases for **446 total**: frozen v1 payload/hash compatibility, v2 identity
+and validation, fresh run IDs, identical real deterministic acquisitions persisted as two
+rows, exact replay and both legacy/new actual publisher-process restart. Existing real
+reconnect, cross-protocol and MQTT tests now assert the run/version/payload contracts.
+Required-infrastructure CI must pass all 446 with zero skips and all Phase 1–5 demos.
+Local managed-workspace validation is **427 passed / 19 explicitly skipped PostgreSQL
+cases**, with real Mosquitto exercised locally, Ruff clean and strict mypy clean for 58
+source files; this is not a claim of local PostgreSQL execution. The built wheel includes
+the exact unchanged migration SQL.
 
 Phase 6 can consume MQTT schema v1 or repository queries and health snapshots. No REST
 API, metrics stack, Grafana, HMI, fault laboratory, twin, AI, hardware, command ingestion,
 second event bus or database extension is introduced. Known limits include finite memory
-before commit, process-oriented event identity, at-least-once delivery, no retention
+before commit, legacy identity scope, at-least-once delivery, no retention
 policy, one supported publisher per schema and development security.

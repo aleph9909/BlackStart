@@ -132,7 +132,7 @@ RUN/reset and the chiller flow-permissive bit are not device-local and are unmap
 |---|---|
 | `PointSpec` | Canonical name, presentation type/unit and semantic classification |
 | `TelemetryRecord` | Frozen scalar/quality observation with explicit protocol, endpoint, native source and observed time, metadata and process sequence |
-| `SourceMetadata` | Address, session generation, source clock domain, raw status, server time and error |
+| `SourceMetadata` | Address, session generation, source clock domain, raw status, server time, error and optional acquisition `source_run_id` UUID |
 | `EdgeQuality` | GOOD, UNCERTAIN, BAD, UNAVAILABLE, COMMUNICATION_ERROR, DEVICE_ERROR |
 | `SourceHealth` | Independent connection state, last receive/error, failures and successful reconnects |
 | `EventDeduplicator` | Bounded process-local exact-event identity window |
@@ -150,7 +150,7 @@ defined in EDGE_GATEWAY.md. Consumers need no protocol node/register response ty
 
 | Type / representation | Responsibility |
 |---|---|
-| Existing `TelemetryRecord` | Sole normalized telemetry input/output model; unchanged schema v1 |
+| Existing `TelemetryRecord` | Sole normalized telemetry input/output model; schema v1 with additive run ID and identity version 2 for new gateway records |
 | `DatabaseConfig`, `MqttConfig`, `PipelineConfig` | Validated endpoints, bounded capacities, retry and drain policy; credentials excluded from repr |
 | `HistoricalEvent` | Database row ID and ingestion time wrapping the exact restored edge record |
 | `OutboxEntry` | Bounded publication selection: database ID, canonical topic and immutable serialized payload bytes |
@@ -159,8 +159,14 @@ defined in EDGE_GATEWAY.md. Consumers need no protocol node/register response ty
 | `mqtt_outbox` | Transactional publication intent and mutable acknowledgement/attempt bookkeeping |
 
 Database IDs and outbox IDs are storage/processing identities, not plant chronology or
-canonical tag identity. Phase 4 event_id remains process/source-generation-oriented;
-first committed observation wins on replay. Matching dual-protocol observations remain
+canonical tag identity. Each gateway instance creates one acquisition-run UUID at
+construction, shared by both protocols and retained through per-source reconnect generations.
+Identity v2 prepends version/run ID to the legacy event-hash input; repeated deterministic
+runs stay distinct. Payload schema v1 gains additive identity/run metadata. Legacy records
+without those fields keep the original v1 hash and shape, verified without silent upgrade.
+Exact envelope bytes preserve the identity across historical reconstruction, MQTT retry and
+publisher restart, with no schema migration or new query columns. The unique event ID means
+first committed observation wins on exact same-run replay. Matching dual-protocol observations remain
 separate. A GOOD null or mismatched typed column is invalid; missing non-GOOD values
 retain null/quality. Native unsigned UA status uses BIGINT. Full schema and timestamp,
 identity, retention and audit boundaries are in TELEMETRY_PIPELINE.md.

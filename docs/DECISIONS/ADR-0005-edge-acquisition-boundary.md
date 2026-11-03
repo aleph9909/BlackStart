@@ -38,7 +38,18 @@ Retain dual-protocol observations under the same canonical identity with distinc
 metadata. Cross-protocol agreement is a comparison, not replay deduplication. Suppress
 exact same-generation transport events using a bounded FIFO identity window; retain new
 native/observed times, quality changes and new generations. Expose process-local sequence
-and JSON-ready schema version 1 for later consumers. Do not claim persistent exactly-once.
+and JSON-ready schema version 1 for later consumers. New gateway records carry one UUID4
+`source_run_id` created by the `EdgeGateway` constructor and attached in its shared emit
+boundary before deduplication. It spans both protocols and every reconnect; source
+generations remain independent and increment on successful reconnection. New instances
+receive new run IDs, so deterministic repeated experiments cannot alias prior runs.
+
+Identity v2 prepends `[2, source_run_id]` to the legacy hash input with unchanged JSON
+encoding. Schema v1 adds `identity_version=2` and `source_metadata.source_run_id`. Missing
+run identity retains the exact legacy v1 hash and payload shape; decoding verifies the
+matching version rather than upgrading stored events. No run identity originates in
+physics, controls or persistence. See EDGE_GATEWAY.md for the complete algorithm and
+legacy limits. Do not claim persistent or distributed exactly-once delivery.
 
 Use a bounded in-memory FIFO, drop oldest with an explicit counter and a clean async
 consumer/close boundary. All queue mutations execute synchronously within one event loop.
