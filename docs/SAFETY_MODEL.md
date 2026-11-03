@@ -110,3 +110,25 @@ an authenticated actor, accepted operator command or proof of physical completio
 Phase 3 operator requests still lack durable command audit; applied mode/command tags
 are observations. No tamper-evident audit, production authentication/TLS/PKI or AI command
 path is claimed. See TELEMETRY_PIPELINE.md and ADR-0006.
+
+
+## Phase 6 visualization boundary
+
+Grafana uses a dedicated SELECT-only telemetry login, with no outbox/metadata grants or
+history/control/admin write authority. Provisioned standard dashboards use Viewer access
+and contain no command buttons, industrial write paths or MQTT command publication.
+Prometheus and the embedded exporter observe existing health only; they do not create
+another acquisition client or obtain the runtime. Process values stay in typed history.
+
+Missing/failed safety observations show UNKNOWN rather than healthy, and permissive
+truth has the opposite healthy polarity from active interlocks/alarms. Signal age,
+protocol health and sink health remain distinct. Timing-observer failures are counted
+and isolated from commit/PUBACK/mark progression. Monitoring failure cannot grant
+physical authority or change hard permissives, interlocks, mode, dt or final commands.
+
+The native real-stack acceptance proves actual reader ACL denials with the read-only
+transaction default removed, unchanged operator intent through four independent outages,
+and actual bad numeric/safety states through Grafana datasource queries. Only the
+independent demonstration driver supplies scripted operator intent using existing
+interfaces. See OBSERVABILITY.md and ADR-0007; no acknowledgment or authenticated
+command-audit functionality is claimed.

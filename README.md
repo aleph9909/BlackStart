@@ -4,7 +4,7 @@ BlackStart is intended to become a simulated industrial cooling plant and physic
 laboratory combining process simulation, controls, industrial protocols, edge telemetry,
 fault injection, digital twins, and constrained AI operations.
 
-**Current phase: Phase 5 — MQTT + persistence, implemented.**
+**Current phase: Phase 6 — Observability and Grafana, implemented.**
 
 Today it runs a deterministic simplified chilled-water plant with:
 
@@ -21,7 +21,9 @@ Today it runs a deterministic simplified chilled-water plant with:
 - validated protocol requests through Phase 2 authority, read-only telemetry and real network tests;
 - a read-only edge gateway with real subscriptions/polling, normalized records, independent reconnects, bounded buffering and replay suppression;
 - typed PostgreSQL telemetry history and a durable MQTT 5/QoS 1 outbox, without plant command authority;
-- `ruff`, `mypy`, `pytest`, and real-service GitHub Actions acceptance.
+- four automatically provisioned read-only Grafana dashboards over PostgreSQL process history;
+- Prometheus service metrics for acquisition/pipeline health, data loss, backlog and latency;
+- `ruff`, `mypy`, `pytest`, and real-service/browser GitHub Actions acceptance.
 
 This is an understandable engineering learning model, not a design-grade simulator.
 Later functionality remains in [ROADMAP.md](ROADMAP.md).
@@ -212,7 +214,32 @@ This disposable lab runs the complete plant, edge, real database/broker and subs
 then restarts both sinks while the plant/gateway continue. Existing databases and brokers
 are not modified. See [TELEMETRY_PIPELINE.md](docs/TELEMETRY_PIPELINE.md) and ADR-0006 for
 configuration, migrations, typed schema, outage/replay/identity limits, query API and CI.
-Phase 6 dashboards, metrics and operational views remain planned.
+Phase 6 dashboards and metrics consume these existing contracts below.
+
+## Grafana observability environment
+
+With Docker Compose v2 installed:
+
+```bash
+docker compose -f observability/compose.yaml up --build -d
+```
+
+Open **http://localhost:3000/** for the read-only Plant Overview. Links lead to Controls
+& Safety, Equipment & Process History, and Edge & Pipeline Health. Prometheus runs at
+**http://localhost:9090/**. The included plant driver reuses the existing control/safety
+scenario and then remains running for inspection; this is explicitly a simulated plant.
+Both published web ports bind loopback. Grafana's dedicated PostgreSQL login can only
+read typed telemetry history, and no dashboard or metric endpoint can issue plant commands.
+
+Process trends use edge-observed UTC and stored quality. Signal age is separate from
+source/session health; a stable OPC UA value is not automatically a disconnected source.
+Prometheus monitors existing service snapshots, finite queues/drops, outbox backlog/age
+and precisely defined commit/acknowledgement latencies. It does not duplicate process tags.
+
+The original external-service CLI can expose metrics with `--metrics-port 9108`.
+For the disposable native full-stack demonstration, supported environment/binary setup,
+all metric/time/quality contracts and actual browser screenshots, see
+[OBSERVABILITY.md](docs/OBSERVABILITY.md) and ADR-0007. No manual dashboard setup is required.
 
 ## Quality gates
 
@@ -258,6 +285,9 @@ services/simulator/ # runner.py, controlled.py, scenarios.py, __main__.py
 services/industrial_protocols/ # live orchestration, CLI and real-client demonstration
 services/edge_gateway/ # read-only acquisition CLI and full-stack reconnect demonstration
 services/telemetry_pipeline/ # read-only ingest/publish CLI and disposable real-service acceptance
+services/observability/ # real Grafana/Prometheus acceptance, dashboard builder and demo plant
+observability/ # Compose, checksummed native installer, provisioned Grafana JSON and Prometheus
+packages/observability/ # service-only metrics, no process-tag or command authority
 tests/unit/
 tests/integration/  # real localhost industrial protocol acceptance
 ```

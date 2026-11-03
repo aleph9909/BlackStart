@@ -42,6 +42,13 @@ class OutboxEntry:
     id: int
     topic: str
     payload: bytes
+    created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class OutboxStats:
+    pending: int
+    oldest_created_at: datetime | None
 
 
 def _integer(row: asyncpg.Record, key: str) -> int:
@@ -198,11 +205,32 @@ class TelemetryRepository:
         count("outbox batch", limit, 1024)
         async with self._connection() as connection:
             rows = await connection.fetch(
-                "SELECT id, topic, payload FROM mqtt_outbox "
+                "SELECT id, topic, payload, created_at FROM mqtt_outbox "
                 "WHERE published_at IS NULL ORDER BY id LIMIT $1",
                 limit,
             )
-        return [OutboxEntry(_integer(r, "id"), _text(r, "topic"), _bytes(r)) for r in rows]
+        entries = []
+        for row in rows:
+            created: object = row["created_at"]
+            if not isinstance(created, datetime):
+                raise ValueError("invalid outbox creation timestamp")
+            entries.append(
+                OutboxEntry(_integer(row, "id"), _text(row, "topic"), _bytes(row), created)
+            )
+        return entries
+
+    async def outbox_stats(self) -> OutboxStats:
+        """Sample pending-index rows only; never called by the HTTP scrape handler."""
+        async with self._connection() as connection:
+            row = await connection.fetchrow(
+                "SELECT count(*) AS count, min(created_at) AS oldest "
+                "FROM mqtt_outbox WHERE published_at IS NULL"
+            )
+        assert row is not None
+        oldest: object = row["oldest"]
+        if oldest is not None and not isinstance(oldest, datetime):
+            raise ValueError("invalid oldest outbox timestamp")
+        return OutboxStats(_integer(row, "count"), oldest)
 
     async def pending_count(self) -> int:
         async with self._connection() as connection:

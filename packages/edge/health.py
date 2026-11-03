@@ -42,6 +42,7 @@ class SourceHealth:
     consecutive_failures: int = 0
     reconnect_count: int = 0
     generation: int = 0
+    failures: int = 0
 
     @property
     def healthy(self) -> bool:
@@ -76,6 +77,7 @@ class HealthTracker:
             state=ConnectionState.DISCONNECTED if disconnected else self.current.state,
             last_error=error,
             consecutive_failures=self.current.consecutive_failures + 1,
+            failures=self.current.failures + 1,
         )
 
     def stopped(self) -> None:

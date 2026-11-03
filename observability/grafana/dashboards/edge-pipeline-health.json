@@ -1,0 +1,2566 @@
+{
+  "id": null,
+  "uid": "blackstart-health",
+  "title": "BlackStart / Edge & Pipeline Health",
+  "description": "Simulated chilled-water laboratory. Read-only engineering observations. Process history: PostgreSQL observed UTC; service health: Prometheus.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "style": "dark",
+  "timezone": "utc",
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m"
+    ]
+  },
+  "tags": [
+    "blackstart",
+    "phase-6",
+    "simulated-plant",
+    "read-only"
+  ],
+  "links": [
+    {
+      "title": "Plant Overview",
+      "type": "link",
+      "url": "/d/blackstart-plant",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Controls & Safety",
+      "type": "link",
+      "url": "/d/blackstart-controls",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Equipment & Process History",
+      "type": "link",
+      "url": "/d/blackstart-history",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Edge & Pipeline Health",
+      "type": "link",
+      "url": "/d/blackstart-health",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "ACQUISITION → PERSISTENCE → DISTRIBUTION",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "OPC UA and Modbus feed one read-only edge gateway; PostgreSQL commits telemetry and outbox intent atomically; MQTT publishes committed bytes. **Signal age**, **source health**, **pipeline health** and **processing latency** are separate concepts. An unavailable metric is not zero. Counters reset when the service process restarts."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Telemetry exporter scrape",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "up{job=\"blackstart-telemetry\"}",
+          "legendFormat": "Telemetry exporter scrape",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "HEALTHY",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 3,
+      "title": "OPC UA acquisition",
+      "type": "stat",
+      "gridPos": {
+        "x": 4,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_source_up{protocol=\"opcua\"}",
+          "legendFormat": "OPC UA acquisition",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "HEALTHY",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "Modbus acquisition",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_source_up{protocol=\"modbus\"}",
+          "legendFormat": "Modbus acquisition",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "HEALTHY",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 5,
+      "title": "PostgreSQL sink",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_postgres_up",
+          "legendFormat": "PostgreSQL sink",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "HEALTHY",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 6,
+      "title": "MQTT sink",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_mqtt_up",
+          "legendFormat": "MQTT sink",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "HEALTHY",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 7,
+      "title": "Metrics collection",
+      "type": "stat",
+      "gridPos": {
+        "x": 20,
+        "y": 3,
+        "w": 4,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_metrics_collection_up",
+          "legendFormat": "Metrics collection",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "HEALTHY",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "title": "Source health · independent protocol sessions",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Existing source healthy snapshot: connected without an acquisition error. A stable old OPC UA tag is not evidence that this session is disconnected.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_source_up{protocol=\"opcua\"}",
+          "legendFormat": "OPC UA",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_source_up{protocol=\"modbus\"}",
+          "legendFormat": "Modbus",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Source reconnects and communication failures",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_source_reconnects_total",
+          "legendFormat": "{{protocol}} reconnects",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_source_failures_total",
+          "legendFormat": "{{protocol}} failures",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Time since successful receive",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Wall time since any successful source receive; not the age of every tag. OPC UA StatusValue subscriptions do not notify unchanged values at every scan.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "time() - blackstart_edge_source_last_receive_timestamp_seconds",
+          "legendFormat": "{{protocol}} receive age",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Edge FIFO occupancy",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_buffer_records",
+          "legendFormat": "Edge FIFO records",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Explicit memory losses",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Cumulative process-local loss accounting. Shutdown unconfirmed does not prove that a transaction failed to commit; commit acknowledgments can be lost.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_buffer_dropped_total",
+          "legendFormat": "Edge drops",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_telemetry_ingress_dropped_total",
+          "legendFormat": "Ingress drops",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_telemetry_shutdown_unconfirmed_total",
+          "legendFormat": "Shutdown unconfirmed",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Replay suppression and bounded-window eviction",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 7
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_duplicate_records_total",
+          "legendFormat": "Edge duplicates",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_edge_dedupe_evictions_total",
+          "legendFormat": "Dedupe evictions",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_telemetry_duplicates_total",
+          "legendFormat": "Database duplicates",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "PostgreSQL and MQTT availability",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_postgres_up",
+          "legendFormat": "PostgreSQL",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_mqtt_up",
+          "legendFormat": "MQTT",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Committed and published event rates",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "rate(blackstart_telemetry_ingested_total[$__rate_interval])",
+          "legendFormat": "Committed events/s",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "rate(blackstart_telemetry_published_total[$__rate_interval])",
+          "legendFormat": "Published events/s",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Pending MQTT outbox",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_mqtt_outbox_pending",
+          "legendFormat": "Pending MQTT outbox",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 17,
+      "title": "Oldest pending outbox age",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 35,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_telemetry_outbox_oldest_age_seconds",
+          "legendFormat": "Oldest pending outbox age",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 18,
+      "title": "Last PostgreSQL success age",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "time() - blackstart_postgres_last_success_timestamp_seconds",
+          "legendFormat": "Last PostgreSQL success age",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 19,
+      "title": "Last MQTT success age",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 35,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "time() - blackstart_mqtt_last_success_timestamp_seconds",
+          "legendFormat": "Last MQTT success age",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 20,
+      "title": "Backlog while broker is unavailable",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 12,
+        "h": 7
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_mqtt_outbox_pending",
+          "legendFormat": "Pending rows",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "Independent sink failure totals",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 39,
+        "w": 12,
+        "h": 7
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_postgres_failures_total",
+          "legendFormat": "PostgreSQL failures",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_mqtt_publish_failures_total",
+          "legendFormat": "MQTT failures",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "title": "Observed-to-commit latency · p95",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Real edge observed UTC to successful PostgreSQL commit completion, as measured by the service. Never calculated from synthetic UA source time.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(blackstart_telemetry_ingest_latency_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "Commit latency p95",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "title": "Outbox creation-to-MQTT acknowledgment latency · p95",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 46,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Durable outbox row creation UTC to acknowledged MQTT QoS 1 publication. Includes outbox waiting time; excludes acquisition-to-database time. Replayed publications are delivery attempts, not unique events. Never uses synthetic UA source time.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(blackstart_telemetry_publish_latency_seconds_bucket[$__rate_interval])))",
+          "legendFormat": "MQTT acknowledgment latency p95",
+          "instant": false,
+          "range": true,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 6,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "title": "Quality and provenance · selected range",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 12,
+        "h": 8
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT source_protocol AS \"Source\", quality AS \"Quality\", count(*) AS \"Observations\"\nFROM blackstart.telemetry_events WHERE $__timeFilter(observed_timestamp)\nGROUP BY source_protocol, quality ORDER BY source_protocol, quality",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 25,
+      "title": "Latest observation quality",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 53,
+        "w": 12,
+        "h": 8
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT points.name AS \"Signal\", points.protocol AS \"Source\", COALESCE(latest.quality, 'NO OBSERVATION') AS \"Quality\", latest.observed_timestamp AS \"Last observed UTC\",\n  extract(epoch FROM (clock_timestamp() - latest.observed_timestamp)) AS \"Signal age (s)\"\nFROM (VALUES ('plant.chws.temperature', 'OPC_UA'), ('plant.chwr.temperature', 'OPC_UA'), ('control.chws.applied_setpoint', 'OPC_UA'), ('pump.p101.flow', 'OPC_UA'), ('pump.p101.flow', 'MODBUS_TCP'), ('chiller.ch01.actual_cooling', 'OPC_UA'), ('chiller.ch01.state', 'OPC_UA')) AS points(name, protocol)\nLEFT JOIN LATERAL (\n  SELECT quality, observed_timestamp FROM blackstart.telemetry_events\n  WHERE canonical_name = points.name AND source_protocol = points.protocol\n    AND observed_timestamp <= $__timeTo()\n  ORDER BY observed_timestamp DESC, id DESC LIMIT 1\n) latest ON true ORDER BY points.name, points.protocol",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 26,
+      "title": "Process uptime",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "time() - process_start_time_seconds",
+          "legendFormat": "Process uptime",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 27,
+      "title": "Process restarts in visible range",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Changes in the exported process start timestamp observed by Prometheus. Restarts outside scrape history cannot be reconstructed.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "changes(process_start_time_seconds[$__range])",
+          "legendFormat": "Process restarts in visible range",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 28,
+      "title": "Metrics snapshot age",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "time() - blackstart_metrics_last_collection_timestamp_seconds",
+          "legendFormat": "Metrics snapshot age",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 29,
+      "title": "Prometheus scrape",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 61,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "up{job=\"prometheus\"}",
+          "legendFormat": "Prometheus scrape",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "HEALTHY",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 30,
+      "title": "Committed events",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_telemetry_ingested_total",
+          "legendFormat": "Committed events",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 31,
+      "title": "Published events",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 65,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_telemetry_published_total",
+          "legendFormat": "Published events",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 32,
+      "title": "Ingest replays",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 65,
+        "w": 6,
+        "h": 4
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "blackstart_telemetry_duplicates_total",
+          "legendFormat": "Ingest replays",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 33,
+      "title": "Timing observer errors",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 65,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Instrumentation callback failures are counted independently and cannot stop durable delivery. A nonzero count also marks metrics collection unhealthy.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blackstart-prometheus"
+          },
+          "expr": "sum(blackstart_metrics_observer_errors_total)",
+          "legendFormat": "Timing observer errors",
+          "instant": true,
+          "range": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    }
+  ]
+}

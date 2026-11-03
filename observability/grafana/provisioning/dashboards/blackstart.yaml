@@ -1,0 +1,13 @@
+apiVersion: 1
+providers:
+  - name: BlackStart
+    orgId: 1
+    folder: BlackStart
+    folderUid: blackstart
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 10
+    options:
+      path: $BLACKSTART_DASHBOARD_PATH
+      foldersFromFilesStructure: false

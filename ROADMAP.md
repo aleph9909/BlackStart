@@ -55,11 +55,18 @@ scale. Ingest/publication provenance is retained; operator-command audit is not 
 Real PostgreSQL/Mosquitto acceptance, actual publisher-process restart and full-stack
 Phase 1–5 sink recovery pass. See TELEMETRY_PIPELINE.md and ADR-0006.
 
-## Phase 6 — Observability — PLANNED
+## Phase 6 — Observability — COMPLETED
 
-Add service metrics, protocol health visualization, telemetry lag, control-loop
-observability, Grafana and structured operational views. Internal Phase 4/5 health
-snapshots are inputs to this future work, not an implemented observability stack.
+Implements four automatically provisioned read-only Grafana engineering dashboards over
+existing PostgreSQL process history and real Prometheus service monitoring. Existing
+edge/pipeline snapshots expose connectivity, reconnects, finite buffering/loss, progress,
+backlog/age and commit/PUBACK timing through official Prometheus exposition. Quality,
+signal age, source health and pipeline health remain distinct. A dedicated SELECT-only
+Grafana login, low-cardinality metrics, versioned dashboard sources, checksum-pinned native
+acceptance and Docker Compose make the environment reproducible. Real datasource queries,
+independent source/sink outages, reader ACL denials and browser screenshots are required
+in CI. Physics, controls, industrial authority and durable event identity are unchanged.
+See OBSERVABILITY.md and ADR-0007. Phase 7 and later remain planned.
 
 ## Phase 7 — Fault laboratory — PLANNED
 

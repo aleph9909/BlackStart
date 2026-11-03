@@ -1,0 +1,110 @@
+name: blackstart
+
+services:
+  postgres:
+    image: postgres:16.15-bookworm
+    environment:
+      POSTGRES_USER: blackstart
+      POSTGRES_DB: blackstart
+      POSTGRES_PASSWORD: ${BLACKSTART_DB_PASSWORD:-blackstart-local-demo}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U blackstart -d blackstart"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  mqtt:
+    image: eclipse-mosquitto:2.0.18
+    command: [mosquitto, -c, /mosquitto/config/blackstart.conf]
+    configs:
+      - source: mqtt
+        target: /mosquitto/config/blackstart.conf
+
+  bootstrap:
+    build:
+      context: ..
+      dockerfile: observability/Dockerfile
+    command: [python, -m, services.observability, --provision, --isolated-database]
+    environment:
+      BLACKSTART_POSTGRES_DSN: postgresql://blackstart:${BLACKSTART_DB_PASSWORD:-blackstart-local-demo}@postgres:5432/blackstart
+      BLACKSTART_GRAFANA_DB_PASSWORD: ${BLACKSTART_GRAFANA_DB_PASSWORD:-grafana-local-read-only}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  plant:
+    build:
+      context: ..
+      dockerfile: observability/Dockerfile
+    command: [python, -m, services.observability.plant, --host, 0.0.0.0, --pace-s, "0.05"]
+
+  telemetry:
+    build:
+      context: ..
+      dockerfile: observability/Dockerfile
+    command: [python, -m, services.telemetry_pipeline, --opcua-endpoint, "opc.tcp://plant:4840/blackstart/", --modbus-host, plant, --mqtt-host, mqtt, --metrics-host, 0.0.0.0, --metrics-port, "9100"]
+    environment:
+      BLACKSTART_POSTGRES_DSN: postgresql://blackstart:${BLACKSTART_DB_PASSWORD:-blackstart-local-demo}@postgres:5432/blackstart
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      mqtt:
+        condition: service_started
+      plant:
+        condition: service_started
+
+  prometheus:
+    image: prom/prometheus:v3.13.5
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    ports:
+      - 127.0.0.1:9090:9090
+    depends_on: [telemetry]
+
+  grafana:
+    image: grafana/grafana:13.3.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_VIEWERS_CAN_EDIT: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/plant-overview.json
+      PGHOSTPORT: postgres:5432
+      PGDATABASE: blackstart
+      PGUSER: blackstart_grafana
+      PGPASSWORD: ${BLACKSTART_GRAFANA_DB_PASSWORD:-grafana-local-read-only}
+      PROMETHEUS_URL: http://prometheus:9090
+      BLACKSTART_DASHBOARD_PATH: /var/lib/grafana/dashboards
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports:
+      - 127.0.0.1:3000:3000
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      prometheus:
+        condition: service_started
+
+configs:
+  mqtt:
+    content: |
+      listener 1883
+      allow_anonymous true
+      persistence false
+
+volumes:
+  postgres:
+  prometheus:
+  grafana:

@@ -93,7 +93,22 @@ Permanent engineering instructions for contributors and coding agents working on
 - Keep ingress bounded/drop-counted. PostgreSQL commit is the durability boundary; DB outages beyond memory capacity lose records explicitly.
 - Retry only transient infrastructure failures; schema/auth/data/programming errors must surface.
 - Use real PostgreSQL/Mosquitto acceptance, including restart/outage/rollback, and package versioned SQL migrations.
-- Phase 6 observability, dashboards and all later fault/twin/AI/UI/hardware functionality remain out of scope.
+- Phase 7 fault laboratory and later twin/AI/command UI/hardware functionality remain out of scope.
+
+## Phase 6 observability invariants
+
+- Grafana is read-only: dedicated SELECT-only telemetry role, no plant/control/history writes.
+- PostgreSQL owns process history; Prometheus owns service monitoring, never a second tag store.
+- Instrument existing same-process edge/pipeline instances; no duplicate industrial acquisition.
+- Use observed wall UTC for trends/latency; synthetic UA source epoch is never calendar time.
+- Signal age, source/session health, sink health and processing latency remain distinct.
+- Include failed observations as gaps/UNKNOWN; never replace latest bad data with older GOOD.
+- Label held-setting/state presentation and never persist inferred chart points as observations.
+- Keep labels bounded; never use endpoints, UUIDs, event IDs, messages or timestamps as labels.
+- SQL stays outside scrapes; unknown backlog/age is NaN, not a false zero.
+- Timing observer failure is counted and isolated from commit/PUBACK/mark progression.
+- Provision real dashboards/datasources and validate every target through real Grafana in CI.
+- Require real Prometheus, Grafana, PostgreSQL, Mosquitto and browser screenshots for acceptance.
 
 ## Engineering conventions
 

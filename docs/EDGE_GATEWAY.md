@@ -317,3 +317,13 @@ spool, historian, metrics dashboard, fault framework, twin, AI, UI or hardware i
 inside this acquisition layer. Phase 5 downstream transport/storage remains separate;
 it preserves the Phase 4 clock, quality and memory contracts and the versioned identity
 described above.
+
+
+## Phase 6 monitoring handoff
+
+The existing source health now also retains a cumulative acquisition-failure count;
+reconnect/session behavior and normalized-record identity are unchanged. The optional
+service metrics exporter observes the existing gateway instance, bounded buffer/dedupe
+counters and source snapshots without another protocol client. A connected stable UA
+signal may have an old observation time; Grafana shows that signal age separately from
+session health. Metrics never grant acquisition a control interface. See OBSERVABILITY.md.
