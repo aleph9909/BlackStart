@@ -9,7 +9,10 @@ permissions:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      BLACKSTART_REQUIRE_TELEMETRY_TESTS: "1"
+      BLACKSTART_POSTGRES_BIN: /usr/lib/postgresql/16/bin
 
     steps:
       - name: Check out repository
@@ -24,6 +27,13 @@ jobs:
       - name: Install project and development tools
         run: python -m pip install -e ".[dev]"
 
+      - name: Install real local acceptance infrastructure
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16 mosquitto=2.0.18-1build3
+          /usr/lib/postgresql/16/bin/postgres --version
+          mosquitto -h | head -1
+
       - name: Lint
         run: ruff check .
 
@@ -32,3 +42,11 @@ jobs:
 
       - name: Test
         run: pytest
+
+      - name: Phase 1 through Phase 5 acceptance demonstrations
+        run: |
+          python -m services.simulator --scenario acceptance --steps 240 --print-every 60
+          python -m services.simulator --scenario controls --print-every 200
+          python -m services.industrial_protocols.demo
+          python -m services.edge_gateway.demo
+          python -m services.telemetry_pipeline.demo

@@ -6,6 +6,7 @@ from contextlib import suppress
 from dataclasses import replace
 from datetime import datetime
 from types import MappingProxyType
+from uuid import uuid4
 
 from packages.edge.buffer import BufferClosed, EdgeBuffer
 from packages.edge.dedupe import EventDeduplicator
@@ -29,10 +30,16 @@ class EdgeGateway:
     ) -> None:
         self.buffer = EdgeBuffer(buffer_capacity)
         self.dedupe = EventDeduplicator(dedupe_capacity)
+        # One acquisition lifecycle per instance, shared by both protocols and all reconnects.
+        self._source_run_id = str(uuid4())
         self.opcua = OpcUaSource(opcua or OpcUaConfig(), self._emit, clock)
         self.modbus = ModbusSource(modbus or ModbusConfig(), self._emit, clock)
         self._runner: asyncio.Task[None] | None = None
         self._sequence = 0
+
+    @property
+    def source_run_id(self) -> str:
+        return self._source_run_id
 
     @property
     def health(self) -> Mapping[SourceProtocol, SourceHealth]:
@@ -44,6 +51,9 @@ class EdgeGateway:
         )
 
     def _emit(self, record: TelemetryRecord) -> None:
+        record = replace(
+            record, metadata=replace(record.metadata, source_run_id=self.source_run_id)
+        )
         if self.dedupe.accept(record):
             self._sequence += 1
             self.buffer.put(replace(record, sequence=self._sequence))

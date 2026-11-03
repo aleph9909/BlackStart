@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
+from uuid import UUID
 
 from packages.protocols.tags import DataType, Scalar
 
@@ -54,6 +55,11 @@ class SourceMetadata:
     raw_status: int | None = None
     server_timestamp: datetime | None = None
     error: str | None = None
+    source_run_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.source_run_id is not None and str(UUID(self.source_run_id)) != self.source_run_id:
+            raise ValueError("source_run_id must be a canonical UUID")
 
 
 @dataclass(frozen=True)
@@ -79,8 +85,13 @@ class TelemetryRecord:
             raise ValueError("GOOD cannot represent a missing value")
 
     @property
+    def identity_version(self) -> int:
+        """Legacy records retain v1; acquisition-run records use v2."""
+        return 1 if self.metadata.source_run_id is None else 2
+
+    @property
     def event_id(self) -> str:
-        """Exact event identity within a source generation; independent of arrival order.
+        """Exact event identity within an acquisition run and source generation.
 
         UA uses native source time. A source without one uses the exact observation time,
         not a value-only or rounded-time heuristic. Different transports never alias.
@@ -96,11 +107,25 @@ class TelemetryRecord:
             self.quality.value,
             self.metadata.raw_status,
         ]
+        if self.identity_version == 2:
+            identity = [self.identity_version, self.metadata.source_run_id, *identity]
         return hashlib.sha256(json.dumps(identity, allow_nan=False).encode()).hexdigest()
 
     def to_dict(self) -> dict[str, object]:
         """JSON-ready Phase 5 boundary; no protocol node/register objects leak through."""
-        return {
+        metadata: dict[str, object] = {
+            "address": self.metadata.address,
+            "generation": self.metadata.generation,
+            "clock": self.metadata.clock.value,
+            "raw_status": self.metadata.raw_status,
+            "server_timestamp": (
+                self.metadata.server_timestamp.isoformat()
+                if self.metadata.server_timestamp
+                else None
+            ),
+            "error": self.metadata.error,
+        }
+        payload: dict[str, object] = {
             "schema_version": 1,
             "canonical_name": self.canonical_name,
             "value": self.value,
@@ -116,16 +141,9 @@ class TelemetryRecord:
             "quality": self.quality.value,
             "sequence": self.sequence,
             "event_id": self.event_id,
-            "source_metadata": {
-                "address": self.metadata.address,
-                "generation": self.metadata.generation,
-                "clock": self.metadata.clock.value,
-                "raw_status": self.metadata.raw_status,
-                "server_timestamp": (
-                    self.metadata.server_timestamp.isoformat()
-                    if self.metadata.server_timestamp
-                    else None
-                ),
-                "error": self.metadata.error,
-            },
+            "source_metadata": metadata,
         }
+        if self.identity_version == 2:
+            payload["identity_version"] = self.identity_version
+            metadata["source_run_id"] = self.metadata.source_run_id
+        return payload

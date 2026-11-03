@@ -90,8 +90,11 @@ async def demonstrate(opcua_port: int = 4840, modbus_port: int = 1502) -> DemoRe
             ),
             buffer_capacity=128,
         ) as gateway:
+            run_id = gateway.source_run_id
             ua = await _observation(gateway, SourceProtocol.OPC_UA, 1)
             mb = await _observation(gateway, SourceProtocol.MODBUS_TCP, 1)
+            assert ua.metadata.source_run_id == mb.metadata.source_run_id == run_id
+            assert ua.identity_version == mb.identity_version == 2
             assert isinstance(ua.value, float) and isinstance(mb.value, float)
             assert abs(ua.value - mb.value) <= 0.005
             assert ua.source_timestamp is not None and mb.source_timestamp is None
@@ -108,7 +111,10 @@ async def demonstrate(opcua_port: int = 4840, modbus_port: int = 1502) -> DemoRe
             print("OPC UA disconnected/reconnecting; Modbus acquisition continues")
             ua_server = OpcUaServer(runtime, endpoint)
             await ua_server.start()
-            await _observation(gateway, SourceProtocol.OPC_UA, 2)
+            resumed_ua = await _observation(gateway, SourceProtocol.OPC_UA, 2)
+            assert resumed_ua.metadata.source_run_id == run_id
+            assert resumed_ua.metadata.generation > ua.metadata.generation
+            assert resumed_ua.event_id != ua.event_id
             print("OPC UA reconnected with a fresh session/subscription; telemetry resumed")
 
             assert mb_server is not None
@@ -120,7 +126,10 @@ async def demonstrate(opcua_port: int = 4840, modbus_port: int = 1502) -> DemoRe
             print("Modbus disconnected/reconnecting; OPC UA acquisition continues")
             mb_server = ModbusServer(runtime, port=modbus_port)
             await mb_server.start()
-            await _observation(gateway, SourceProtocol.MODBUS_TCP, 2)
+            resumed_mb = await _observation(gateway, SourceProtocol.MODBUS_TCP, 2)
+            assert resumed_mb.metadata.source_run_id == gateway.source_run_id == run_id
+            assert resumed_mb.metadata.generation > mb.metadata.generation
+            assert resumed_mb.event_id != mb.event_id
             print("Modbus reconnected; contiguous polling resumed")
             print(
                 f"PASS: normalized records consumed; buffer drops={gateway.buffer.dropped_records}"

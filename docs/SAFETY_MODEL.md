@@ -89,3 +89,24 @@ test supplements this with forbidden imports/write calls. Existing Phase 3 netwo
 tests still prove final command gating. Edge quality/reconnect/buffering cannot alter
 permissives, equipment state, alarm state, commands or the simulation clock. Missing
 observations are explicit quality failures, never fabricated good values. See EDGE_GATEWAY.md.
+
+## Phase 5 telemetry and audit boundary
+
+The telemetry package consumes normalized edge records only. It has no industrial
+acquisition imports, controller/runtime access, MQTT subscriptions, command namespace,
+command handler or plant write API. The service starts clients and cannot grant plant
+authority. A separate acceptance driver supplies operator intent before acquisition;
+the real full-stack test verifies all six pending request fields remain unchanged.
+An architectural check prohibits bypass imports and industrial writes/command subscription.
+
+Typed PostgreSQL history preserves bad/unavailable/communication-error observations,
+native/receive clocks and protocol provenance. MQTT quality never becomes a control
+signal. Sink outage, replay, drop accounting and persistence recovery cannot change
+equipment, alarms/interlocks, sequencing, dt or final command authority. Existing
+Phase 0–4 control/protocol/safety acceptance remains required.
+
+History records observations and ingestion/publication provenance. It does not invent
+an authenticated actor, accepted operator command or proof of physical completion.
+Phase 3 operator requests still lack durable command audit; applied mode/command tags
+are observations. No tamper-evident audit, production authentication/TLS/PKI or AI command
+path is claimed. See TELEMETRY_PIPELINE.md and ADR-0006.

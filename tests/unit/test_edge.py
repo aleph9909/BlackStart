@@ -4,6 +4,7 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 from asyncua import ua
@@ -11,6 +12,7 @@ from asyncua import ua
 from packages.edge.buffer import BufferClosed, EdgeBuffer
 from packages.edge.catalog import READ_ONLY_POINTS
 from packages.edge.dedupe import EventDeduplicator
+from packages.edge.gateway import EdgeGateway
 from packages.edge.health import Backoff
 from packages.edge.modbus_source import ModbusConfig
 from packages.edge.models import EdgeQuality, SourceClock, SourceMetadata, SourceProtocol
@@ -232,3 +234,23 @@ def test_missing_native_timestamp_is_not_invented():
     )
     assert item.source_timestamp is None and item.observed_timestamp == NOW
     assert item.metadata.clock == SourceClock.NOT_PROVIDED
+
+
+def test_gateway_run_identity_is_fresh_and_shared_by_both_source_failure_paths():
+    async def check():
+        first, second = EdgeGateway(clock=lambda: NOW), EdgeGateway(clock=lambda: NOW)
+        run_id = first.source_run_id
+        assert UUID(run_id).version == UUID(second.source_run_id).version == 4
+        assert run_id != second.source_run_id
+        first.opcua._failure_records("disconnected")
+        first.modbus._failure_records("disconnected")
+        await first.stop()
+        records = [r async for r in first.records()]
+        assert {r.source_protocol for r in records} == set(SourceProtocol)
+        assert all(r.metadata.source_run_id == run_id for r in records)
+        assert all(r.identity_version == 2 for r in records)
+        assert all(r.quality == EdgeQuality.COMMUNICATION_ERROR for r in records)
+        assert first.source_run_id == run_id
+        await second.stop()
+
+    asyncio.run(check())

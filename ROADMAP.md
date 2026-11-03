@@ -43,16 +43,23 @@ source/receive clocks and quality; independent source health and bounded reconne
 fresh-session resubscription; bounded in-memory FIFO/drop counters and replay window;
 and an async consumer contract. Real network tests and the full-stack demonstration
 verify independent server interruption/recovery and unchanged command requests.
-See EDGE_GATEWAY.md and ADR-0005. No MQTT, persistence or durable store-and-forward
-is implemented; Phase 5 remains planned.
+See EDGE_GATEWAY.md and ADR-0005. Durable downstream delivery belongs to Phase 5 below.
 
-## Phase 5 — MQTT + persistence — PLANNED
+## Phase 5 — MQTT + persistence — COMPLETED
 
-Add MQTT, a deliberate topic namespace, PostgreSQL/TimescaleDB as justified, normalized telemetry, event persistence, and audit history.
+Implements telemetry-only MQTT 5/QoS 1 distribution with a canonical/source-suffix topic
+namespace and unchanged edge JSON schema; typed PostgreSQL history, versioned migrations,
+event-id replay protection and transactional MQTT outbox; independent sink retries/health,
+bounded ingress loss accounting and history queries. TimescaleDB is not required at this
+scale. Ingest/publication provenance is retained; operator-command audit is not invented.
+Real PostgreSQL/Mosquitto acceptance, actual publisher-process restart and full-stack
+Phase 1–5 sink recovery pass. See TELEMETRY_PIPELINE.md and ADR-0006.
 
 ## Phase 6 — Observability — PLANNED
 
-Add structured metrics, service/protocol health, telemetry lag, Grafana, and control-loop observability.
+Add service metrics, protocol health visualization, telemetry lag, control-loop
+observability, Grafana and structured operational views. Internal Phase 4/5 health
+snapshots are inputs to this future work, not an implemented observability stack.
 
 ## Phase 7 — Fault laboratory — PLANNED
 
