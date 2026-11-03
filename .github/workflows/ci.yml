@@ -50,6 +50,9 @@ jobs:
       - name: Type-check
         run: mypy packages services
 
+      - name: Phase 6 real dashboards and rendered browser acceptance
+        run: python -m services.observability --screenshots artifacts/observability
+
       - name: Test
         run: pytest
 
@@ -60,9 +63,6 @@ jobs:
           python -m services.industrial_protocols.demo
           python -m services.edge_gateway.demo
           python -m services.telemetry_pipeline.demo
-
-      - name: Phase 6 real dashboards and rendered browser acceptance
-        run: python -m services.observability --screenshots artifacts/observability
 
       - name: Save actual Grafana screenshots and acceptance evidence
         if: always()

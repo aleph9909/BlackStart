@@ -75,6 +75,8 @@ services:
       GF_AUTH_BASIC_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_USERS_VIEWERS_CAN_EDIT: "false"
+      GF_USERS_DEFAULT_THEME: dark
+      GF_PATHS_BUNDLED_PLUGINS: /usr/share/grafana/data/plugins-bundled
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_PLUGINS_CHECK_FOR_UPDATES: "false"

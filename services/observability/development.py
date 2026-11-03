@@ -9,7 +9,7 @@ import json
 import os
 import shutil
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 import asyncpg
@@ -44,8 +44,12 @@ async def api(base: str, path: str, payload: dict[str, object] | None = None) ->
             data=None if payload is None else json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"},
         )
-        with urlopen(request, timeout=15) as response:
-            decoded: object = json.load(response)
+        try:
+            with urlopen(request, timeout=15) as response:
+                decoded: object = json.load(response)
+        except HTTPError as error:
+            error.add_note(error.read().decode("utf-8", errors="replace")[:4000])
+            raise
         if not isinstance(decoded, dict) or any(not isinstance(k, str) for k in decoded):
             raise ValueError("server returned a non-object JSON response")
         return {str(key): value for key, value in decoded.items()}
@@ -206,12 +210,13 @@ class Grafana(ConfiguredProcess):
         config.write_text(
             f"[paths]\ndata = {directory / 'data'}\nlogs = {directory / 'logs'}\n"
             f"plugins = {directory / 'plugins'}\n"
+            f"bundled_plugins = {home / 'data/plugins-bundled'}\n"
             f"provisioning = {REPOSITORY / 'observability/grafana/provisioning'}\n"
             f"[server]\nhttp_addr = 127.0.0.1\nhttp_port = {self.port}\n"
             "[auth.anonymous]\nenabled = true\norg_role = Viewer\n"
             "[auth]\ndisable_login_form = true\n"
             "[auth.basic]\nenabled = false\n"
-            "[users]\nallow_sign_up = false\nviewers_can_edit = false\n"
+            "[users]\nallow_sign_up = false\nviewers_can_edit = false\ndefault_theme = dark\n"
             "[analytics]\nreporting_enabled = false\ncheck_for_updates = false\n"
             "[plugins]\ncheck_for_updates = false\n"
             "[dashboards]\ndefault_home_dashboard_path = "
