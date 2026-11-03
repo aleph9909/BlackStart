@@ -108,14 +108,16 @@ async def provision_reader(dsn: str, password: str, *, isolated: bool = False) -
             unsafe_public = await connection.fetchval(
                 "SELECT has_schema_privilege($1, 'blackstart', 'CREATE') OR EXISTS ("
                 "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-                "WHERE n.nspname='blackstart' AND c.relkind IN ('r','p','v','m','f') AND ("
-                "(c.relname='telemetry_events' AND has_table_privilege($1,c.oid,"
-                "'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) OR "
-                "(c.relname<>'telemetry_events' AND has_table_privilege($1,c.oid,"
-                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')))) OR EXISTS ("
+                "WHERE CASE WHEN n.nspname='blackstart' "
+                "AND c.relkind IN ('r','p','v','m','f') THEN "
+                "CASE WHEN c.relname='telemetry_events' THEN has_table_privilege($1,c.oid,"
+                "'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') ELSE "
+                "has_table_privilege($1,c.oid,"
+                "'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') END "
+                "ELSE false END) OR EXISTS ("
                 "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
-                "WHERE n.nspname='blackstart' AND c.relkind='S' "
-                "AND has_sequence_privilege($1,c.oid,'USAGE,SELECT,UPDATE'))",
+                "WHERE CASE WHEN n.nspname='blackstart' AND c.relkind='S' "
+                "THEN has_sequence_privilege($1,c.oid,'USAGE,SELECT,UPDATE') ELSE false END)",
                 GRAFANA_ROLE,
             )
             if unsafe_public:
