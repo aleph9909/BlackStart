@@ -19,10 +19,11 @@ from urllib.parse import quote
 
 import asyncpg
 
+from packages.edge.catalog import READ_ONLY_POINTS
 from packages.edge.gateway import EdgeGateway
 from packages.edge.health import Backoff
 from packages.edge.modbus_source import ModbusConfig
-from packages.edge.models import SourceProtocol
+from packages.edge.models import EdgeQuality, SourceProtocol
 from packages.edge.opcua_source import OpcUaConfig
 from packages.observability import ServiceMetrics
 from packages.protocols.modbus import ModbusServer
@@ -516,12 +517,27 @@ async def demonstrate(*, serve: bool = False, screenshots: Path | None = None) -
             await mb.start()
             await metric_is(prometheus, 'blackstart_edge_source_up{protocol="modbus"}', 1)
             ua_online = False
+            outage_started = datetime.now(UTC)
             await ua.stop()
             await metric_is(prometheus, 'blackstart_edge_source_up{protocol="opcua"}', 0)
             assert (
                 await prometheus_value(prometheus, 'blackstart_edge_source_up{protocol="modbus"}')
                 == 1
             )
+            # Source health is emitted before queued observations commit. Wait for
+            # the historian boundary before testing Grafana's bad-data presentation.
+            async def outage_persisted() -> bool:
+                for name in READ_ONLY_POINTS:
+                    event = await pipeline.repository.latest(name, source=SourceProtocol.OPC_UA)
+                    if (
+                        event is None
+                        or event.record.quality != EdgeQuality.COMMUNICATION_ERROR
+                        or event.record.observed_timestamp < outage_started
+                    ):
+                        return False
+                return True
+
+            await eventually(outage_persisted)
             bad_values = await panel_values(grafana, "blackstart-plant", "CHWS temperature")
             assert bad_values == [None]
             safety_values = await panel_values(
