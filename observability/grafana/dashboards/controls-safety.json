@@ -1,0 +1,3211 @@
+{
+  "id": null,
+  "uid": "blackstart-controls",
+  "title": "BlackStart / Controls & Safety",
+  "description": "Simulated chilled-water laboratory. Read-only engineering observations. Process history: PostgreSQL observed UTC; service health: Prometheus.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "style": "dark",
+  "timezone": "utc",
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m"
+    ]
+  },
+  "tags": [
+    "blackstart",
+    "phase-6",
+    "simulated-plant",
+    "read-only"
+  ],
+  "links": [
+    {
+      "title": "Plant Overview",
+      "type": "link",
+      "url": "/d/blackstart-plant",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Controls & Safety",
+      "type": "link",
+      "url": "/d/blackstart-controls",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Equipment & Process History",
+      "type": "link",
+      "url": "/d/blackstart-history",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Edge & Pipeline Health",
+      "type": "link",
+      "url": "/d/blackstart-health",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "CONTROL AUTHORITY · OBSERVATION ONLY",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "PID calculation → command ownership → equipment sequencing → hard safety gate → final physical command. **PlantController.step** remains the only final command path. All panel states come from existing Phase 2 observations; there are no command buttons."
+      }
+    },
+    {
+      "id": 2,
+      "title": "PID process variable and applied setpoint",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets. Settings/commands (Applied setpoint) use explicitly step-held presentation between observations, with as-of-range boundary values. Display buckets retain the last setting only when all observations are GOOD. This is a visualization inference, not new measurements or persisted events; actual bad observations break the held line. Temperatures are never held.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"PID PV\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'control.chws.process_variable' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Applied setpoint\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Applied setpoint\", 0 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'control.chws.applied_setpoint' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT max(observed_timestamp) AS \"time\",\n    CASE WHEN bool_and(quality = 'GOOD') THEN\n      (array_agg(value_double ORDER BY observed_timestamp DESC, id DESC))[1]\n    ELSE NULL END AS \"Applied setpoint\", 1 AS boundary_order\n  FROM blackstart.telemetry_events WHERE canonical_name = 'control.chws.applied_setpoint' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n  GROUP BY $__timeGroup(observed_timestamp, '$__interval')\n  UNION ALL\n  SELECT CAST($__timeTo() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Applied setpoint\", 2 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'control.chws.applied_setpoint' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp <= $__timeTo()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) latest\n) history ORDER BY \"time\", boundary_order",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Temperature (°C)",
+            "axisSoftMin": 4,
+            "axisSoftMax": 16
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applied setpoint"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "PID output versus final chiller command",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 12,
+        "h": 8
+      },
+      "description": "PID calculation and final physical command are distinct. Sequencing, ownership and hard interlocks can make them differ. Observed UTC; failed observations are gaps. Settings/commands (Final chiller command) use explicitly step-held presentation between observations, with as-of-range boundary values. Display buckets retain the last setting only when all observations are GOOD. This is a visualization inference, not new measurements or persisted events; actual bad observations break the held line. Temperatures are never held.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"PID output\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'control.chws.output' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Final chiller command\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Final chiller command\", 0 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.command' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT max(observed_timestamp) AS \"time\",\n    CASE WHEN bool_and(quality = 'GOOD') THEN\n      (array_agg(value_double ORDER BY observed_timestamp DESC, id DESC))[1]\n    ELSE NULL END AS \"Final chiller command\", 1 AS boundary_order\n  FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.command' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n  GROUP BY $__timeGroup(observed_timestamp, '$__interval')\n  UNION ALL\n  SELECT CAST($__timeTo() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Final chiller command\", 2 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.command' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp <= $__timeTo()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) latest\n) history ORDER BY \"time\", boundary_order",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Command / contribution (%)"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Final chiller command"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "PID contributions",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 16,
+        "h": 7
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"P\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'control.chws.p_term' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"I\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'control.chws.i_term' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"D\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'control.chws.d_term' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Command / contribution (%)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Control error · PV minus SP",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 16,
+        "y": 11,
+        "w": 8,
+        "h": 7
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Temperature error\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'control.chws.error' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:K",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Temperature difference (K)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Mode, ownership and equipment sequencing",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 9
+      },
+      "description": "Observed states from PostgreSQL. The latest state before the selected range is carried to its start as an explicitly displayed as-of state, not a new persisted event or transition. Session health and signal age remain separate. Bad observations become UNKNOWN. True permissives mean SATISFIED; true interlocks and alarms mean ACTIVE. No alarm acknowledgment is implemented.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Applied mode\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"Applied mode\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'control.chws.mode' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"Applied mode\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'control.chws.mode' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"P-101 owner\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"P-101 owner\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'pump.p101.owner' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"P-101 owner\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'pump.p101.owner' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"CH-01 owner\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"CH-01 owner\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.owner' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"CH-01 owner\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'chiller.ch01.owner' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"P-101 state\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"P-101 state\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'pump.p101.state' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"P-101 state\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'pump.p101.state' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"CH-01 state\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"CH-01 state\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.state' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"CH-01 state\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'chiller.ch01.state' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Pump running proof",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"Pump running proof\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'permissive.chiller.pump_running' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 8,
+      "title": "Minimum flow proof",
+      "type": "stat",
+      "gridPos": {
+        "x": 4,
+        "y": 27,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"Minimum flow proof\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'permissive.chiller.minimum_flow' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 9,
+      "title": "No hard trip",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 27,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"No hard trip\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'permissive.chiller.no_hard_trip' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 10,
+      "title": "Loss of flow",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Loss of flow\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'interlock.chiller.loss_of_flow' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 11,
+      "title": "Pump unavailable",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 27,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Pump unavailable\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'interlock.chiller.pump_unavailable' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 12,
+      "title": "Chiller trip",
+      "type": "stat",
+      "gridPos": {
+        "x": 20,
+        "y": 27,
+        "w": 4,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'TRIPPED' ELSE 'CLEAR' END AS \"Chiller trip\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'alarm.chiller_tripped' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 13,
+      "title": "Permissive proof history",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Observed states from PostgreSQL. The latest state before the selected range is carried to its start as an explicitly displayed as-of state, not a new persisted event or transition. Session health and signal age remain separate. Bad observations become UNKNOWN. True permissives mean SATISFIED; true interlocks and alarms mean ACTIVE. No alarm acknowledgment is implemented.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Pump running proof\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"Pump running proof\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'permissive.chiller.pump_running' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"Pump running proof\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'permissive.chiller.pump_running' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Minimum flow proof\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"Minimum flow proof\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'permissive.chiller.minimum_flow' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"Minimum flow proof\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'permissive.chiller.minimum_flow' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"No hard trip\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"No hard trip\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'permissive.chiller.no_hard_trip' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'SATISFIED' ELSE 'NOT SATISFIED' END AS \"No hard trip\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'permissive.chiller.no_hard_trip' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Interlock activation history",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 7
+      },
+      "description": "Observed states from PostgreSQL. The latest state before the selected range is carried to its start as an explicitly displayed as-of state, not a new persisted event or transition. Session health and signal age remain separate. Bad observations become UNKNOWN. True permissives mean SATISFIED; true interlocks and alarms mean ACTIVE. No alarm acknowledgment is implemented.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Loss of flow\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Loss of flow\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'interlock.chiller.loss_of_flow' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Loss of flow\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'interlock.chiller.loss_of_flow' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Pump unavailable\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Pump unavailable\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'interlock.chiller.pump_unavailable' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Pump unavailable\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'interlock.chiller.pump_unavailable' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "CHWS high",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"CHWS high\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'alarm.chws_high' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 16,
+      "title": "CHWS low",
+      "type": "stat",
+      "gridPos": {
+        "x": 6,
+        "y": 38,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"CHWS low\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'alarm.chws_low' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 17,
+      "title": "Loss of flow alarm",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Loss of flow alarm\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'alarm.loss_of_flow' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 18,
+      "title": "Chiller tripped",
+      "type": "stat",
+      "gridPos": {
+        "x": 18,
+        "y": 38,
+        "w": 6,
+        "h": 4
+      },
+      "description": "Latest OPC UA observation at or before the selected end time. A bad latest observation is unavailable, never replaced with an older GOOD value. An old unchanged tag can coexist with a healthy subscription; see signal age.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Chiller tripped\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'alarm.chiller_tripped' AND source_protocol = 'OPC_UA'\n  AND observed_timestamp <= $__timeTo()\nORDER BY observed_timestamp DESC, id DESC LIMIT 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 0
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "textMode": "value",
+        "orientation": "auto",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 19,
+      "title": "Alarm state history",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Observed states from PostgreSQL. The latest state before the selected range is carried to its start as an explicitly displayed as-of state, not a new persisted event or transition. Session health and signal age remain separate. Bad observations become UNKNOWN. True permissives mean SATISFIED; true interlocks and alarms mean ACTIVE. No alarm acknowledgment is implemented.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"CHWS high\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"CHWS high\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'alarm.chws_high' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"CHWS high\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'alarm.chws_high' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"CHWS low\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"CHWS low\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'alarm.chws_low' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"CHWS low\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'alarm.chws_low' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Loss of flow alarm\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Loss of flow alarm\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'alarm.loss_of_flow' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Loss of flow alarm\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'alarm.loss_of_flow' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Chiller tripped\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Chiller tripped\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'alarm.chiller_tripped' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN' WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"Chiller tripped\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'alarm.chiller_tripped' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "Recent alarm observations",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Persisted alarm observations, including bad quality. Not an acknowledgment log or a new alarm engine. Alarm state comes only from existing Phase 2 emitted tags.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT observed_timestamp AS \"Observed UTC\", canonical_name AS \"Alarm\",\n  CASE WHEN quality <> 'GOOD' OR value_boolean IS NULL THEN 'UNKNOWN'\n       WHEN value_boolean THEN 'ACTIVE' ELSE 'INACTIVE' END AS \"State\",\n  quality AS \"Quality\", source_protocol AS \"Source\"\nFROM blackstart.telemetry_events WHERE canonical_name LIKE 'alarm.%'\n  AND $__timeFilter(observed_timestamp)\nORDER BY observed_timestamp DESC, id DESC LIMIT 200",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    }
+  ]
+}

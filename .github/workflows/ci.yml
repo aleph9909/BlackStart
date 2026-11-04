@@ -10,9 +10,14 @@ permissions:
 jobs:
   quality:
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     env:
       BLACKSTART_REQUIRE_TELEMETRY_TESTS: "1"
+      BLACKSTART_REQUIRE_OBSERVABILITY_TESTS: "1"
       BLACKSTART_POSTGRES_BIN: /usr/lib/postgresql/16/bin
+      BLACKSTART_GRAFANA_BIN: /tmp/blackstart-observability/grafana/bin/grafana
+      BLACKSTART_GRAFANA_HOME: /tmp/blackstart-observability/grafana
+      BLACKSTART_PROMETHEUS_BIN: /tmp/blackstart-observability/prometheus/prometheus
 
     steps:
       - name: Check out repository
@@ -34,11 +39,19 @@ jobs:
           /usr/lib/postgresql/16/bin/postgres --version
           mosquitto -h | head -1
 
+      - name: Install verified Grafana, Prometheus and browser
+        run: |
+          bash observability/install-native.sh /tmp/blackstart-observability
+          python -m playwright install --with-deps chromium
+
       - name: Lint
         run: ruff check .
 
       - name: Type-check
         run: mypy packages services
+
+      - name: Phase 6 real dashboards and rendered browser acceptance
+        run: python -m services.observability --screenshots artifacts/observability
 
       - name: Test
         run: pytest
@@ -50,3 +63,11 @@ jobs:
           python -m services.industrial_protocols.demo
           python -m services.edge_gateway.demo
           python -m services.telemetry_pipeline.demo
+
+      - name: Save actual Grafana screenshots and acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grafana-observability
+          path: artifacts/observability
+          if-no-files-found: error

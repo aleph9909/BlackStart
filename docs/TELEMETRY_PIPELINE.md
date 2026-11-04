@@ -350,3 +350,19 @@ API, metrics stack, Grafana, HMI, fault laboratory, twin, AI, hardware, command 
 second event bus or database extension is introduced. Known limits include finite memory
 before commit, legacy identity scope, at-least-once delivery, no retention
 policy, one supported publisher per schema and development security.
+
+
+## Phase 6 monitoring handoff
+
+`--metrics-port` enables the official Prometheus exporter around this service's existing
+gateway/pipeline instances. Neutral timing notifications observe successful transaction
+return and awaited PUBACK; failures in those observers are counted and isolated from
+the durable path. Outbox selection additionally returns its existing creation timestamp,
+and a background count/min query samples only pending rows outside the scrape handler.
+No migration, payload/schema, event identity or transactional outbox policy changes.
+
+Grafana queries typed process history through a separate SELECT-only account, while
+Prometheus stores service health/counters/latencies. Publish latency starts at outbox
+creation, not the edge-observed or synthetic source clock. Native acceptance validates
+real datasource queries, least-privilege denials, four service outages and browser
+screenshots. See OBSERVABILITY.md and ADR-0007; later fault/twin/AI phases remain deferred.

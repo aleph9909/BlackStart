@@ -1,0 +1,35 @@
+apiVersion: 1
+prune: true
+datasources:
+  - name: BlackStart PostgreSQL
+    uid: blackstart-postgres
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: $PGHOSTPORT
+    user: $PGUSER
+    isDefault: true
+    editable: false
+    version: 1
+    jsonData:
+      database: $PGDATABASE
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 4
+      maxIdleConns: 2
+      connMaxLifetime: 14400
+      timeInterval: 1s
+    secureJsonData:
+      password: $PGPASSWORD
+  - name: BlackStart Prometheus
+    uid: blackstart-prometheus
+    type: prometheus
+    access: proxy
+    url: $PROMETHEUS_URL
+    editable: false
+    version: 1
+    jsonData:
+      httpMethod: POST
+      timeInterval: 2s
+      prometheusType: Prometheus
+      prometheusVersion: 3.13.5

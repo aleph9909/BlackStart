@@ -42,6 +42,7 @@ class SourceHealth:
     consecutive_failures: int = 0
     reconnect_count: int = 0
     generation: int = 0
+    failures: int = 0
 
     @property
     def healthy(self) -> bool:
@@ -70,12 +71,16 @@ class HealthTracker:
             self.current, last_receive=at, last_error=None, consecutive_failures=0
         )
 
-    def failed(self, error: str, *, disconnected: bool) -> None:
+    def failed(self, error: str, *, disconnected: bool, count_failure: bool = True) -> None:
+        # A polling cycle can report a device error before a later transport loss.
+        # That loss still updates connectivity/error detail without counting the cycle twice.
+        increment = int(count_failure)
         self.current = replace(
             self.current,
             state=ConnectionState.DISCONNECTED if disconnected else self.current.state,
             last_error=error,
-            consecutive_failures=self.current.consecutive_failures + 1,
+            consecutive_failures=self.current.consecutive_failures + increment,
+            failures=self.current.failures + increment,
         )
 
     def stopped(self) -> None:

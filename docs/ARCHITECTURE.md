@@ -190,3 +190,29 @@ offsets/identity for history restoration. No synthetic Modbus source timestamp o
 ordered physical chronology is inferred. PostgreSQL commit is the durability boundary;
 there is no unlimited precommit offline guarantee. Only one publisher per schema is
 supported. Phase 6 observability remains separate. See TELEMETRY_PIPELINE.md and ADR-0006.
+
+
+## Phase 6 read-only visualization and monitoring
+
+```mermaid
+flowchart TD
+    History["Phase 5 typed PostgreSQL history"] --> Grafana["Grafana read-only dashboards"]
+    Snapshots["Existing edge and pipeline snapshots"] --> Exporter["Service metrics exporter"]
+    Exporter --> Prometheus["Prometheus monitoring history"]
+    Prometheus --> Grafana
+```
+
+Grafana never receives industrial clients, runtime or writer credentials. A dedicated
+telemetry SELECT role restricts SQL at the database boundary. Observed UTC and quality
+drive process views; the synthetic UA source epoch cannot become calendar time. Stable
+UA value age remains separate from independently scraped source and sink health.
+
+Service-owned metrics observe the existing client composition rather than reacquiring
+process values. Neutral commit/PUBACK timing hooks are isolated from durable progression.
+Background pending-outbox sampling is separate from HTTP scrape frequency and exposes
+unknown as NaN. No process tags enter Prometheus and no metric enters control logic.
+
+The independent demonstration driver supplies scripted operator intent through the
+existing Phase 2/3 path. It is separate from the Grafana/Prometheus/read-only acquisition
+capabilities. Provisioned standard panels and actual query/browser acceptance, plus
+Compose and checksum-pinned native setup, are documented in OBSERVABILITY.md and ADR-0007.

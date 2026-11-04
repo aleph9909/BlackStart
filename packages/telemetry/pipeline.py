@@ -6,10 +6,11 @@ from contextlib import suppress
 from dataclasses import dataclass
 
 from packages.edge.buffer import BufferClosed, EdgeBuffer
-from packages.edge.models import TelemetryRecord
+from packages.edge.models import TelemetryRecord, utc_now
 from packages.telemetry.config import DatabaseConfig, MqttConfig, PipelineConfig
 from packages.telemetry.health import HealthTracker, SinkHealth, SinkState
 from packages.telemetry.mqtt import MqttPublisher
+from packages.telemetry.observation import LatencyObserver, notify
 from packages.telemetry.repository import DB_ERRORS, TelemetryRepository
 from packages.telemetry.serialization import serialize
 from packages.telemetry.topics import topic
@@ -44,6 +45,8 @@ class TelemetryPipeline:
         self.stored_events = 0
         self.duplicate_events = 0
         self.shutdown_unconfirmed = 0
+        self.on_ingested: LatencyObserver | None = None
+        self.observer_errors = 0
         self._current: TelemetryRecord | None = None
         self._runner: asyncio.Task[None] | None = None
         self._writer_task: asyncio.Task[None] | None = None
@@ -103,6 +106,11 @@ class TelemetryPipeline:
                     self.database_health.attempting()
                 await self.repository.initialize()
                 inserted = await self.repository.store(self._current)
+                committed_at = utc_now()
+                if inserted:
+                    self.observer_errors += int(
+                        not notify(self.on_ingested, self._current.observed_timestamp, committed_at)
+                    )
                 self.database_health.succeeded()
                 self.stored_events += int(inserted)
                 self.duplicate_events += int(not inserted)

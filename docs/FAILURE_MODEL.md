@@ -51,3 +51,19 @@ TELEMETRY_PIPELINE.md for the queue, retry, identity and delivery limits.
 The future failure laboratory will distinguish physical faults (pump degradation, stuck valves, fouling, chiller trips, increased load), sensor faults (bias, drift, frozen values, noise, dropout, spikes, calibration error), communications faults (OPC UA disconnects, Modbus timeouts, MQTT outages, delay, duplication, reordering, edge restarts), and operational faults (bad setpoints, manual overrides, conflicting commands, unavailable equipment starts, isolation conditions, uncleared maintenance states).
 
 Every implemented fault should eventually be explicit, timestamped, observable, reversible where appropriate, and represented in tests. This catalog is a design target, not an implemented capability.
+
+
+## Phase 6 monitoring failures
+
+Real service monitoring distinguishes source loss, database loss and broker loss using
+existing acquisition/sink state. A sampled unknown backlog is NaN, not a false empty
+queue. An apparently old constant UA value can coexist with a healthy session. Bad
+numeric observations create chart gaps; missing/bad safety observations remain UNKNOWN.
+A future outbox creation time under database/application clock skew yields unknown age.
+
+The metrics exporter performs no SQL during scrapes. Background collection failures are
+visible, bounded by existing connection/query timeouts, and do not change plant/control
+or durable replay identity. Latency-observer exceptions are isolated and counted while
+normal commit/publication progression continues. Grafana/Prometheus are read-only
+consumers: their loss does not become a control request. Real four-service outage and
+browser/query acceptance is required; this is not a Phase 7 fault-injection framework.

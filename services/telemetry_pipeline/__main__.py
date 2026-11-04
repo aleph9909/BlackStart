@@ -10,6 +10,7 @@ from packages.edge.health import Backoff
 from packages.edge.modbus_source import ModbusConfig
 from packages.edge.models import positive
 from packages.edge.opcua_source import OpcUaConfig
+from packages.observability.metrics import ServiceMetrics
 from packages.telemetry.config import DatabaseConfig, MqttConfig, PipelineConfig
 from packages.telemetry.pipeline import TelemetryPipeline
 
@@ -49,8 +50,21 @@ async def serve(args: argparse.Namespace) -> None:
     )
     consumer: asyncio.Task[None] | None = None
     monitor: asyncio.Task[None] | None = None
+    metrics = (
+        None
+        if args.metrics_port is None
+        else ServiceMetrics(
+            pipeline,
+            gateway,
+            host=args.metrics_host,
+            port=args.metrics_port,
+            sample_interval_s=args.metrics_sample_interval_s,
+        )
+    )
     try:
         await pipeline.start()
+        if metrics is not None:
+            await metrics.start()
         print("Telemetry pipeline started (telemetry only)", flush=True)
         if gateway is not None:
             await gateway.start()
@@ -80,7 +94,11 @@ async def serve(args: argparse.Namespace) -> None:
                 with suppress(asyncio.CancelledError):
                     await monitor
         finally:
-            await pipeline.stop()
+            try:
+                if metrics is not None:
+                    await metrics.stop()
+            finally:
+                await pipeline.stop()
         health = pipeline.health
         print(
             f"stored={health.stored_events} duplicates={health.duplicate_events} "
@@ -118,6 +136,11 @@ def main() -> None:
     parser.add_argument("--modbus-host", default="127.0.0.1")
     parser.add_argument("--modbus-port", type=int, default=1502)
     parser.add_argument("--duration-s", type=float)
+    parser.add_argument("--metrics-host", default="127.0.0.1")
+    parser.add_argument(
+        "--metrics-port", type=int, help="enable the read-only Prometheus endpoint (e.g. 9108)"
+    )
+    parser.add_argument("--metrics-sample-interval-s", type=float, default=1.0)
     parser.add_argument(
         "--outbox-only", action="store_true", help="publish committed backlog without acquisition"
     )

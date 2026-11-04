@@ -170,3 +170,19 @@ first committed observation wins on exact same-run replay. Matching dual-protoco
 separate. A GOOD null or mismatched typed column is invalid; missing non-GOOD values
 retain null/quality. Native unsigned UA status uses BIGINT. Full schema and timestamp,
 identity, retention and audit boundaries are in TELEMETRY_PIPELINE.md.
+
+
+## Phase 6 monitoring representations
+
+| Type / representation | Responsibility |
+|---|---|
+| `ServiceMetrics` | Service-only exporter of existing gateway/pipeline health, bounded labeled counters, real-clock histograms and cached backlog |
+| `OutboxStats` | Pending count and oldest pending creation time from existing durable rows, not process history |
+| `LatencyObserver` | Protocol-neutral optional notification after commit/PUBACK, isolated and counted on failure |
+| Grafana JSON / datasource provisioning | Read-only presentation of typed history and service monitoring; stable UIDs, units, quality and observed UTC |
+| Prometheus samples | Monitoring observations with bounded labels; no second canonical process-tag model |
+
+Query-time state seeds/held settings are labeled presentation, never persisted plant
+observations. Signal age is a stored-observation property and cannot alone establish
+source health. Unknown monitoring is NaN; missing/bad process data remains unavailable.
+No existing physical/control type or durable event identity changes in Phase 6.

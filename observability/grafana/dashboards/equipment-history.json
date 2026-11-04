@@ -1,0 +1,1030 @@
+{
+  "id": null,
+  "uid": "blackstart-history",
+  "title": "BlackStart / Equipment & Process History",
+  "description": "Simulated chilled-water laboratory. Read-only engineering observations. Process history: PostgreSQL observed UTC; service health: Prometheus.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "style": "dark",
+  "timezone": "utc",
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m"
+    ]
+  },
+  "tags": [
+    "blackstart",
+    "phase-6",
+    "simulated-plant",
+    "read-only"
+  ],
+  "links": [
+    {
+      "title": "Plant Overview",
+      "type": "link",
+      "url": "/d/blackstart-plant",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Controls & Safety",
+      "type": "link",
+      "url": "/d/blackstart-controls",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Equipment & Process History",
+      "type": "link",
+      "url": "/d/blackstart-history",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    },
+    {
+      "title": "Edge & Pipeline Health",
+      "type": "link",
+      "url": "/d/blackstart-health",
+      "keepTime": true,
+      "includeVars": false,
+      "targetBlank": false
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "ENGINEERING HISTORY · OBSERVED UTC",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "description": "",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "The time picker uses **edge observed UTC**. UA source timestamps use a synthetic year-2000 simulation epoch and are never the wall-clock axis. Display buckets average GOOD values; any failed observation creates a gap. OPC UA and Modbus observe independently and need not sample the same instant."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Thermal inventories and applied setpoint",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 16,
+        "h": 9
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets. Settings/commands (Applied setpoint) use explicitly step-held presentation between observations, with as-of-range boundary values. Display buckets retain the last setting only when all observations are GOOD. This is a visualization inference, not new measurements or persisted events; actual bad observations break the held line. Temperatures are never held.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"CHWS\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'plant.chws.temperature' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"CHWR\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'plant.chwr.temperature' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Applied setpoint\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Applied setpoint\", 0 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'control.chws.applied_setpoint' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT max(observed_timestamp) AS \"time\",\n    CASE WHEN bool_and(quality = 'GOOD') THEN\n      (array_agg(value_double ORDER BY observed_timestamp DESC, id DESC))[1]\n    ELSE NULL END AS \"Applied setpoint\", 1 AS boundary_order\n  FROM blackstart.telemetry_events WHERE canonical_name = 'control.chws.applied_setpoint' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n  GROUP BY $__timeGroup(observed_timestamp, '$__interval')\n  UNION ALL\n  SELECT CAST($__timeTo() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Applied setpoint\", 2 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'control.chws.applied_setpoint' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp <= $__timeTo()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) latest\n) history ORDER BY \"time\", boundary_order",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Evaporator leaving\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'chiller.ch01.leaving_temperature' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Temperature (°C)",
+            "axisSoftMin": 4,
+            "axisSoftMax": 16
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applied setpoint"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Heat load and actual cooling",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 16,
+        "y": 3,
+        "w": 8,
+        "h": 9
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets. Settings/commands (External heat load) use explicitly step-held presentation between observations, with as-of-range boundary values. Display buckets retain the last setting only when all observations are GOOD. This is a visualization inference, not new measurements or persisted events; actual bad observations break the held line. Temperatures are never held.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"External heat load\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"External heat load\", 0 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'plant.heat_load' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT max(observed_timestamp) AS \"time\",\n    CASE WHEN bool_and(quality = 'GOOD') THEN\n      (array_agg(value_double ORDER BY observed_timestamp DESC, id DESC))[1]\n    ELSE NULL END AS \"External heat load\", 1 AS boundary_order\n  FROM blackstart.telemetry_events WHERE canonical_name = 'plant.heat_load' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n  GROUP BY $__timeGroup(observed_timestamp, '$__interval')\n  UNION ALL\n  SELECT CAST($__timeTo() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"External heat load\", 2 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'plant.heat_load' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp <= $__timeTo()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) latest\n) history ORDER BY \"time\", boundary_order",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Actual cooling\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'chiller.ch01.actual_cooling' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:kW",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Thermal power (kW)"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "External heat load"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "P-101 mass flow",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 6,
+        "h": 7
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Mass flow\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'pump.p101.flow' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:kg/s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Mass flow (kg/s)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "P-101 differential head",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 6,
+        "y": 12,
+        "w": 6,
+        "h": 7
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Head\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'pump.p101.head' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lengthm",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Head (m)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "P-101 differential pressure",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 6,
+        "h": 7
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Differential pressure\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'pump.p101.differential_pressure' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pressurekpa",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Differential pressure (kPa)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "P-101 applied command",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 18,
+        "y": 12,
+        "w": 6,
+        "h": 7
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets. Settings/commands (Applied speed) use explicitly step-held presentation between observations, with as-of-range boundary values. Display buckets retain the last setting only when all observations are GOOD. This is a visualization inference, not new measurements or persisted events; actual bad observations break the held line. Temperatures are never held.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Applied speed\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Applied speed\", 0 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'pump.p101.command' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT max(observed_timestamp) AS \"time\",\n    CASE WHEN bool_and(quality = 'GOOD') THEN\n      (array_agg(value_double ORDER BY observed_timestamp DESC, id DESC))[1]\n    ELSE NULL END AS \"Applied speed\", 1 AS boundary_order\n  FROM blackstart.telemetry_events WHERE canonical_name = 'pump.p101.command' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n  GROUP BY $__timeGroup(observed_timestamp, '$__interval')\n  UNION ALL\n  SELECT CAST($__timeTo() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Applied speed\", 2 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'pump.p101.command' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp <= $__timeTo()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) latest\n) history ORDER BY \"time\", boundary_order",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Command / contribution (%)"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Applied speed"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Chiller requested and actual cooling",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets. Settings/commands (Requested cooling) use explicitly step-held presentation between observations, with as-of-range boundary values. Display buckets retain the last setting only when all observations are GOOD. This is a visualization inference, not new measurements or persisted events; actual bad observations break the held line. Temperatures are never held.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Requested cooling\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Requested cooling\", 0 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.requested_cooling' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT max(observed_timestamp) AS \"time\",\n    CASE WHEN bool_and(quality = 'GOOD') THEN\n      (array_agg(value_double ORDER BY observed_timestamp DESC, id DESC))[1]\n    ELSE NULL END AS \"Requested cooling\", 1 AS boundary_order\n  FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.requested_cooling' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n  GROUP BY $__timeGroup(observed_timestamp, '$__interval')\n  UNION ALL\n  SELECT CAST($__timeTo() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Requested cooling\", 2 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.requested_cooling' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp <= $__timeTo()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) latest\n) history ORDER BY \"time\", boundary_order",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Actual cooling\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'chiller.ch01.actual_cooling' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:kW",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Thermal power (kW)"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requested cooling"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "Chiller final physical command",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets. Settings/commands (Final command) use explicitly step-held presentation between observations, with as-of-range boundary values. Display buckets retain the last setting only when all observations are GOOD. This is a visualization inference, not new measurements or persisted events; actual bad observations break the held line. Temperatures are never held.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"Final command\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Final command\", 0 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.command' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT max(observed_timestamp) AS \"time\",\n    CASE WHEN bool_and(quality = 'GOOD') THEN\n      (array_agg(value_double ORDER BY observed_timestamp DESC, id DESC))[1]\n    ELSE NULL END AS \"Final command\", 1 AS boundary_order\n  FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.command' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n  GROUP BY $__timeGroup(observed_timestamp, '$__interval')\n  UNION ALL\n  SELECT CAST($__timeTo() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_double ELSE NULL END AS \"Final command\", 2 AS boundary_order\n  FROM (SELECT quality, value_double FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.command' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp <= $__timeTo()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) latest\n) history ORDER BY \"time\", boundary_order",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Command / contribution (%)"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Final command"
+            },
+            "properties": [
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Independent protocol observations · P-101 flow",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 16,
+        "h": 8
+      },
+      "description": "Independent acquisitions, compared on edge observed UTC. No exact synchronization is implied; Modbus 0.01 kg/s quantization and sampling moments can differ.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"OPC UA\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'pump.p101.flow' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Modbus\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'pump.p101.flow' AND source_protocol = 'MODBUS_TCP'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix:kg/s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Mass flow (kg/s)"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Simulation progression · not wall time",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 16,
+        "y": 27,
+        "w": 8,
+        "h": 8
+      },
+      "description": "Observed UTC; source timestamps remain in their native clock domain. GOOD values are averaged within display buckets. A bucket containing a bad/unavailable observation is null. Failed readings are never zero; lines do not bridge explicit null buckets.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(observed_timestamp, '$__interval'),\n  CASE WHEN bool_and(quality = 'GOOD') THEN avg(value_double) ELSE NULL END AS \"Completed simulation boundary\"\nFROM blackstart.telemetry_events\nWHERE canonical_name = 'system.simulation_time' AND source_protocol = 'OPC_UA'\n  AND $__timeFilter(observed_timestamp)\nGROUP BY 1 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 4,
+            "showPoints": "auto",
+            "spanNulls": false,
+            "insertNulls": false,
+            "axisPlacement": "auto",
+            "axisLabel": "Seconds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "last"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "title": "Chiller operating state",
+      "type": "state-timeline",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 5
+      },
+      "description": "Observed states from PostgreSQL. The latest state before the selected range is carried to its start as an explicitly displayed as-of state, not a new persisted event or transition. Session health and signal age remain separate. Bad observations become UNKNOWN. True permissives mean SATISFIED; true interlocks and alarms mean ACTIVE. No alarm acknowledgment is implemented.",
+      "transparent": false,
+      "pluginVersion": "13.3.0",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "blackstart-postgres"
+          },
+          "rawSql": "SELECT \"time\", \"CH-01\" FROM (\n  SELECT CAST($__timeFrom() AS timestamptz) AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"CH-01\", 0 AS boundary_order, id\n  FROM (SELECT * FROM blackstart.telemetry_events WHERE canonical_name = 'chiller.ch01.state' AND source_protocol = 'OPC_UA'\n    AND observed_timestamp < $__timeFrom()\n    ORDER BY observed_timestamp DESC, id DESC LIMIT 1) prior\n  UNION ALL\n  SELECT observed_timestamp AS \"time\", CASE WHEN quality = 'GOOD' THEN value_text ELSE 'UNKNOWN' END AS \"CH-01\", 1 AS boundary_order, id FROM blackstart.telemetry_events\n  WHERE canonical_name = 'chiller.ch01.state' AND source_protocol = 'OPC_UA' AND $__timeFilter(observed_timestamp)\n) history ORDER BY \"time\", boundary_order, id",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "UNAVAILABLE",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "OFF": {
+                  "text": "OFF",
+                  "color": "dark-gray",
+                  "index": 0
+                },
+                "STARTING": {
+                  "text": "STARTING",
+                  "color": "blue",
+                  "index": 1
+                },
+                "RUNNING": {
+                  "text": "RUNNING",
+                  "color": "green",
+                  "index": 2
+                },
+                "STOPPING": {
+                  "text": "STOPPING",
+                  "color": "yellow",
+                  "index": 3
+                },
+                "FAULTED": {
+                  "text": "FAULTED",
+                  "color": "red",
+                  "index": 4
+                },
+                "AUTO": {
+                  "text": "AUTO",
+                  "color": "blue",
+                  "index": 5
+                },
+                "MANUAL": {
+                  "text": "MANUAL",
+                  "color": "orange",
+                  "index": 6
+                },
+                "SEQUENCE": {
+                  "text": "SEQUENCE",
+                  "color": "purple",
+                  "index": 7
+                },
+                "INTERLOCK": {
+                  "text": "INTERLOCK",
+                  "color": "red",
+                  "index": 8
+                },
+                "UNKNOWN": {
+                  "text": "UNKNOWN",
+                  "color": "dark-gray",
+                  "index": 9
+                },
+                "SATISFIED": {
+                  "text": "SATISFIED",
+                  "color": "green",
+                  "index": 10
+                },
+                "NOT SATISFIED": {
+                  "text": "NOT SATISFIED",
+                  "color": "red",
+                  "index": 11
+                },
+                "ACTIVE": {
+                  "text": "ACTIVE",
+                  "color": "red",
+                  "index": 12
+                },
+                "INACTIVE": {
+                  "text": "INACTIVE",
+                  "color": "green",
+                  "index": 13
+                },
+                "TRIPPED": {
+                  "text": "TRIPPED",
+                  "color": "red",
+                  "index": 14
+                },
+                "CLEAR": {
+                  "text": "CLEAR",
+                  "color": "green",
+                  "index": 15
+                },
+                "GOOD": {
+                  "text": "GOOD",
+                  "color": "green",
+                  "index": 16
+                },
+                "UNCERTAIN": {
+                  "text": "UNCERTAIN",
+                  "color": "yellow",
+                  "index": 17
+                },
+                "BAD": {
+                  "text": "BAD",
+                  "color": "red",
+                  "index": 18
+                },
+                "UNAVAILABLE": {
+                  "text": "UNAVAILABLE",
+                  "color": "dark-gray",
+                  "index": 19
+                },
+                "COMMUNICATION_ERROR": {
+                  "text": "COMMUNICATION_ERROR",
+                  "color": "orange",
+                  "index": 20
+                },
+                "DEVICE_ERROR": {
+                  "text": "DEVICE_ERROR",
+                  "color": "red",
+                  "index": 21
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    }
+  ]
+}

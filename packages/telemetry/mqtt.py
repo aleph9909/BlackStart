@@ -4,8 +4,10 @@ import asyncio
 
 import aiomqtt
 
+from packages.edge.models import utc_now
 from packages.telemetry.config import MqttConfig, PipelineConfig
 from packages.telemetry.health import HealthTracker
+from packages.telemetry.observation import LatencyObserver, notify
 from packages.telemetry.repository import DB_ERRORS, TelemetryRepository
 
 
@@ -22,6 +24,8 @@ class MqttPublisher:
         self.health = HealthTracker()
         self.pending_outbox: int | None = None
         self.published_records = 0
+        self.on_published: LatencyObserver | None = None
+        self.observer_errors = 0
 
     async def _publish(self, client: aiomqtt.Client) -> None:
         failures = 0
@@ -41,6 +45,11 @@ class MqttPublisher:
                         except DB_ERRORS as database_error:
                             self.database_health.failed(database_error)
                         raise
+                    acknowledged_at = utc_now()
+                    if entry.created_at is not None:
+                        self.observer_errors += int(
+                            not notify(self.on_published, entry.created_at, acknowledged_at)
+                        )
                     self.health.succeeded()
                     # A crash/DB loss between PUBACK and this update permits a replay.
                     await self.repository.published(entry)
