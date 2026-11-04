@@ -210,3 +210,13 @@ def test_process_lifecycle_panels_select_telemetry_instead_of_the_monitoring_pro
         selectors = re.findall(r"process_start_time_seconds(\{[^}]*\})?", expression)
         assert selectors == ['{job="blackstart-telemetry"}']
         assert targets[0]["instant"] is True
+
+
+def test_sql_stat_cards_include_text_fields_in_the_display_reducer():
+    for document in dashboards().values():
+        for panel in document["panels"]:
+            if panel["type"] != "stat":
+                continue
+            sql = panel["targets"][0].get("rawSql", "")
+            if "value_text" in sql or "value_boolean" in sql:
+                assert panel["options"]["reduceOptions"]["fields"] == "/.*/"

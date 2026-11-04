@@ -234,7 +234,7 @@ async def reader_permissions(database: Postgres, password: str) -> int:
 
 async def capture(grafana: Grafana, destination: Path) -> int:
     # Browser is required when screenshots are requested; no placeholder fallback.
-    from playwright.async_api import async_playwright
+    from playwright.async_api import async_playwright, expect
 
     destination.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as playwright:
@@ -259,6 +259,17 @@ async def capture(grafana: Grafana, destination: Path) -> int:
                     await page.wait_for_function(
                         "!document.querySelector('[data-testid*=\"Panel loading bar\"]')"
                     )
+                    # Query success alone cannot prove that a stat renders text:
+                    # Grafana's default reducer selects numeric fields only.
+                    if panel["type"] == "stat" and "rawSql" in objects(panel["targets"])[0]:
+                        expected = await panel_values(grafana, uid, str(panel["title"]))
+                        if len(expected) != 1 or not isinstance(expected[0], str):
+                            continue
+                        container = heading.locator(
+                            "xpath=ancestor::*[contains(@data-testid, 'Panel container')][1]"
+                        )
+                        await expect(container.get_by_text(expected[0], exact=True)).to_be_visible()
+
                 bottom = max(
                     int(grid["y"]) + int(grid["h"])
                     for panel in panels

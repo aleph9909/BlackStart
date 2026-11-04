@@ -311,7 +311,7 @@ class _Dashboard:
                 "An old unchanged tag can coexist with a healthy subscription; see signal age."
             ),
             options={
-                "reduceOptions": {"calcs": ["last"], "fields": "", "values": False},
+                "reduceOptions": {"calcs": ["last"], "fields": "/.*/", "values": False},
                 "colorMode": "value",
                 "graphMode": "none",
                 "justifyMode": "auto",
