@@ -255,3 +255,12 @@ Official references: [Grafana provisioning](https://grafana.com/docs/grafana/lat
 [Grafana OSS 13.3.0](https://grafana.com/grafana/download/13.3.0?edition=oss),
 [Prometheus releases](https://prometheus.io/download/),
 [official Python client](https://prometheus.github.io/client_python/).
+
+### Pinned plugin verification
+
+Native and Compose Grafana use the release-embedded signing key to verify bundled
+plugins (`public_key_retrieval_disabled=true`) and disable automatic preinstallation.
+This avoids external key retrieval during startup; it does not allow unsigned or
+modified plugins. Upgrading Grafana updates the embedded key and bundled plugins
+together. Uptime and restart panels explicitly select the telemetry scrape job,
+separately from Prometheus self-monitoring.

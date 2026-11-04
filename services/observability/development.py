@@ -219,6 +219,7 @@ class Grafana(ConfiguredProcess):
             "[users]\nallow_sign_up = false\nviewers_can_edit = false\ndefault_theme = dark\n"
             "[analytics]\nreporting_enabled = false\ncheck_for_updates = false\n"
             "[plugins]\ncheck_for_updates = false\n"
+            "preinstall_disabled = true\npublic_key_retrieval_disabled = true\n"
             "[dashboards]\ndefault_home_dashboard_path = "
             f"{REPOSITORY / 'observability/grafana/dashboards/plant-overview.json'}\n"
             "[log]\nmode = console\nlevel = warn\n"

@@ -170,11 +170,13 @@ class ModbusSource:
                     retries=0,
                     reconnect_delay=0,
                 )
+                failures_before_cycle = self.health.current.failures
                 try:
                     if not await client.connect():
                         raise ConnectionError("Modbus connection failed")
                     self.health.connected()
                     while True:
+                        failures_before_cycle = self.health.current.failures
                         await self._poll(client)
                         failures = 0
                         await asyncio.sleep(self.config.polling_interval_s)
@@ -184,7 +186,11 @@ class ModbusSource:
                     _check_cancelled()
                     failures += 1
                     message = f"{type(error).__name__}: {error}"
-                    self.health.failed(message, disconnected=True)
+                    self.health.failed(
+                        message,
+                        disconnected=True,
+                        count_failure=self.health.current.failures == failures_before_cycle,
+                    )
                     self._failure_records(message)
                 finally:
                     client.close()

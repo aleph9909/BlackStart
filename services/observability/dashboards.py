@@ -1076,13 +1076,19 @@ def _health() -> _Dashboard:
         options=_table_options(),
         defaults={"mappings": _mappings()},
     )
-    d.health_stat("Process uptime", "time() - process_start_time_seconds", (0, 61, 6, 4), unit="s")
+    d.health_stat(
+        "Process uptime",
+        'time() - process_start_time_seconds{job="blackstart-telemetry"}',
+        (0, 61, 6, 4),
+        unit="s",
+        description="Telemetry process uptime; independent of the Prometheus monitoring process.",
+    )
     d.health_stat(
         "Process restarts in visible range",
-        "changes(process_start_time_seconds[$__range])",
+        'changes(process_start_time_seconds{job="blackstart-telemetry"}[$__range])',
         (6, 61, 6, 4),
         description=(
-            "Changes in the exported process start timestamp observed by Prometheus. "
+            "Changes in the telemetry process start timestamp observed by Prometheus. "
             "Restarts outside scrape history cannot be reconstructed."
         ),
     )

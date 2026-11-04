@@ -2021,7 +2021,7 @@
         "w": 6,
         "h": 4
       },
-      "description": "",
+      "description": "Telemetry process uptime; independent of the Prometheus monitoring process.",
       "transparent": false,
       "pluginVersion": "13.3.0",
       "targets": [
@@ -2031,7 +2031,7 @@
             "type": "prometheus",
             "uid": "blackstart-prometheus"
           },
-          "expr": "time() - process_start_time_seconds",
+          "expr": "time() - process_start_time_seconds{job=\"blackstart-telemetry\"}",
           "legendFormat": "Process uptime",
           "instant": true,
           "range": false,
@@ -2088,7 +2088,7 @@
         "w": 6,
         "h": 4
       },
-      "description": "Changes in the exported process start timestamp observed by Prometheus. Restarts outside scrape history cannot be reconstructed.",
+      "description": "Changes in the telemetry process start timestamp observed by Prometheus. Restarts outside scrape history cannot be reconstructed.",
       "transparent": false,
       "pluginVersion": "13.3.0",
       "targets": [
@@ -2098,7 +2098,7 @@
             "type": "prometheus",
             "uid": "blackstart-prometheus"
           },
-          "expr": "changes(process_start_time_seconds[$__range])",
+          "expr": "changes(process_start_time_seconds{job=\"blackstart-telemetry\"}[$__range])",
           "legendFormat": "Process restarts in visible range",
           "instant": true,
           "range": false,

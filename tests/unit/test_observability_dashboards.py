@@ -197,3 +197,16 @@ def test_steady_categorical_states_have_an_asof_boundary_seed_instead_of_empty_t
     assert "ELSE 'UNKNOWN'" in sql
     assert "ORDER BY observed_timestamp DESC, id DESC LIMIT 1" in sql
     assert "AND quality" not in sql
+
+
+def test_process_lifecycle_panels_select_telemetry_instead_of_the_monitoring_process():
+    # Both supplied scrape jobs export process_start_time_seconds. Lifecycle
+    # panels must restrict that shared metric to the process whose health they show.
+    panels = {p["title"]: p for p in dashboards()["blackstart-health"]["panels"]}
+    for title in ("Process uptime", "Process restarts in visible range"):
+        targets = panels[title]["targets"]
+        assert len(targets) == 1
+        expression = targets[0]["expr"]
+        selectors = re.findall(r"process_start_time_seconds(\{[^}]*\})?", expression)
+        assert selectors == ['{job="blackstart-telemetry"}']
+        assert targets[0]["instant"] is True

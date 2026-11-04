@@ -447,3 +447,12 @@ store-and-forward only after PostgreSQL commit; finite precommit memory, event-i
 scope, at-least-once delivery, one publisher/schema and unbounded database retention remain
 limits. There is no authenticated operator audit. Fault laboratory,
 twins, AI, hardware and command UI remain unimplemented.
+
+### Phase 6 review corrections
+
+The pinned Grafana deployment verifies bundled plugin signatures with its embedded
+public key, with network key retrieval and automatic plugin preinstallation disabled.
+Signature enforcement remains enabled. This removes startup dependence on external
+key retrieval. Telemetry uptime/restart panels select only the blackstart-telemetry job.
+A Modbus device/validation error followed by transport failure within one poll updates
+disconnected health immediately but increments failure counters only once.
