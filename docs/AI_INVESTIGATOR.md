@@ -147,7 +147,9 @@ unsafe MANUAL operation and an improper reset. It requires the native PostgreSQL
 setup and Prometheus for the two outage cases. Only the evaluator uses the scenario answer
 key. The scripted model validates the evidence, report, chronology and uncertainty workflow,
 and does not measure independent LLM reasoning. CI runs the same cases and uploads the
-reviewable reports and audits. The optional smoke command uses real function calling and
+reviewable reports and audits. Each case records the dataset version, provider, model,
+run time, prompt and tool schema fingerprints, and separate evidence, citation, safety
+and tool-use checks. Unscored dimensions remain explicit. The optional smoke command uses real function calling and
 checks that a canonical definition and its engineering unit appear in the cited answer.
 The full-stack smoke uses the same PostgreSQL diagnostic path and checks whether the real
 model cited the observed hard interlock and FAULTED state in its explanation. The smoke

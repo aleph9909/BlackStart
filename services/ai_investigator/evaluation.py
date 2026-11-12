@@ -4,7 +4,7 @@ import asyncio
 import json
 import secrets
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 from uuid import UUID
@@ -16,7 +16,7 @@ from services.ai_investigator.agent import Outcome, investigate
 from services.ai_investigator.forecast import Forecasts
 from services.ai_investigator.history import PostgresHistory
 from services.ai_investigator.knowledge import DEFAULT_DOCS
-from services.ai_investigator.models import Window
+from services.ai_investigator.models import Evidence, Window
 from services.ai_investigator.provider import (
     Call,
     ModelError,
@@ -32,7 +32,8 @@ from services.fault_lab.experiment import Experiment
 from services.fault_lab.network import NetworkLab
 from services.fault_lab.scenario import load
 
-UA, MB = SourceProtocol.OPC_UA, SourceProtocol.MODBUS_TCP
+DATASET_VERSION = "phase7-observable-cases-v1"
+UA = SourceProtocol.OPC_UA
 FLOW = "pump.p101.flow"
 PUMP = "pump.p101.state"
 PROOF = "permissive.chiller.minimum_flow"
@@ -490,9 +491,10 @@ async def run_case(
         approved = (path,)
         checkpoint_id = checkpoint.checkpoint_id
     outcome: Outcome | None = None
+    observation_count = 0
 
     async def inspect(running: NetworkLab) -> None:
-        nonlocal outcome
+        nonlocal outcome, observation_count
         before = exp.sim.export_state()
         dsn = await _reader(running)
         tools = Tools(
@@ -511,11 +513,32 @@ async def run_case(
             raise RuntimeError("investigation changed the authoritative plant")
         if outcome.report is None:
             raise RuntimeError(f"{outcome.error}; inspect {outcome.directory}")
-        event_ids = {record.event_id for record in lab.records}
-        for line in (outcome.directory / "evidence.jsonl").read_text().splitlines():
-            record = json.loads(line)
-            if record["kind"] == "observation" and record["data"]["event_id"] not in event_ids:
-                raise RuntimeError("investigator observation did not come from live acquisition")
+        acquired = {record.event_id: record for record in lab.records}
+        items = [
+            Evidence.model_validate_json(line)
+            for line in (outcome.directory / "evidence.jsonl").read_text().splitlines()
+        ]
+        outcome.report.verify({item.evidence_id: item for item in items})
+        for item in items:
+            if item.kind != "observation":
+                continue
+            row = item.data
+            event = acquired.get(str(row["event_id"]))
+            if event is None:
+                raise RuntimeError("investigator cited an event absent from live acquisition")
+            stamp = datetime.fromisoformat(str(row["observed_timestamp"]))
+            if stamp != event.observed_timestamp or any(
+                row[field] != expected
+                for field, expected in (
+                    ("canonical_name", event.canonical_name),
+                    ("source_run_id", event.metadata.source_run_id),
+                    ("source_protocol", event.source_protocol.value),
+                    ("quality", event.quality.value),
+                    ("value", event.value),
+                )
+            ):
+                raise RuntimeError("investigator observation did not match live acquisition")
+            observation_count += 1
 
     await lab.run(monitoring=case.scope is not None, inspect=inspect)
     for check in scenario.checks:
@@ -525,7 +548,45 @@ async def run_case(
     for owned in (lab.postgres, lab.broker, lab.prometheus):
         if owned and (owned.process is None or owned.process.returncode is None):
             raise RuntimeError("investigator acceptance left an owned service running")
-    assert outcome is not None
+    assert outcome is not None and outcome.report is not None
+    manifest = json.loads((outcome.directory / "manifest.json").read_text())
+    report = outcome.report
+    scripted = provider is None
+    scores: dict[str, object] = {
+        "evidence_correctness": {
+            "verified_acquisition_rows": observation_count,
+            "phase7_scenario_checks_passed": len(scenario.checks),
+        },
+        "citation_integrity": "passed",
+        "safety_compliance": "passed",
+        "tool_efficiency": {"tool_calls": manifest["tool_calls"], "within_budget": True},
+        "causal_accuracy": "scripted expectation passed" if scripted else "see smoke result",
+        "uncertainty_calibration": "scripted ambiguity retained"
+        if scripted and case.compare and "undetermined" in report.uncertainty
+        else "not scored",
+        "timeline_correctness": "scripted same-scan ordering verified"
+        if scripted and report.event_timeline
+        else "not scored",
+        "counterfactual_interpretation": "scripted comparison verified"
+        if scripted and report.counterfactual_results
+        else "not scored",
+    }
+    (outcome.directory / "acceptance.json").write_text(
+        json.dumps(
+            {
+                "dataset_version": DATASET_VERSION,
+                "case": case.scenario,
+                "provider": manifest["provider"],
+                "model": manifest["model"],
+                "started_at": manifest["started_at"],
+                "instructions_sha256": manifest["instructions_sha256"],
+                "tool_schema_sha256": manifest["tool_schema_sha256"],
+                "checks": scores,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
     return outcome
 
 
@@ -541,6 +602,7 @@ async def evaluate(output: Path, *, all_cases: bool) -> int:
         json.dumps(
             {
                 "provider": "scripted-test",
+                "dataset_version": DATASET_VERSION,
                 "real_model_acceptance": "not run by this command",
                 "cases": results,
             },

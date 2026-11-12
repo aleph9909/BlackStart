@@ -6,6 +6,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -165,6 +166,7 @@ async def investigate(
     question = _redact(question.strip())
     if not 0 < len(question) <= MAX_QUESTION or not 0 < timeout_s <= 180:
         raise ValueError("use a 1-2000 character question and a timeout of at most 180 seconds")
+    started_at = datetime.now(UTC).isoformat()
     identity = str(uuid4())
     directory = output / identity
     directory.mkdir(parents=True, mode=0o700)
@@ -284,7 +286,13 @@ async def investigate(
             {
                 "schema_version": 1,
                 "investigation_id": identity,
+                "provider": type(provider).__name__,
                 "model": provider.model,
+                "started_at": started_at,
+                "instructions_sha256": hashlib.sha256(_INSTRUCTIONS.encode()).hexdigest(),
+                "tool_schema_sha256": hashlib.sha256(
+                    json.dumps(schemas, sort_keys=True).encode()
+                ).hexdigest(),
                 "allowed_tools": [schema["name"] for schema in schemas],
                 "status": "complete" if report is not None else "incomplete",
                 "error": error,
