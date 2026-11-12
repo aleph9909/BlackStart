@@ -196,7 +196,9 @@ The edge quality enum supports GOOD, UNCERTAIN, BAD, UNAVAILABLE, COMMUNICATION_
 and DEVICE_ERROR; raw protocol statuses remain available.
 
 Sources independently expose immutable health and retry 1/2/4/5 s capped by default.
-UA recovery recreates its client, namespace lookup, session and all monitored items;
+UA recovery recreates its client, namespace lookup, session and all monitored items.
+The asyncua request wrapper is translated only when its cause is an OS-level failure,
+so wrapped timeouts retain this retry path. Other exceptions surface.
 Modbus recreates its client and resumes contiguous batches. Transport failures do not
 stop the other source. Standard UA StatusValue notifications are observations, not
 scan-perfect delivery. Default publishing/sampling is 250 ms, item queue 16/discard-oldest;
