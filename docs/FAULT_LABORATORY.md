@@ -108,7 +108,7 @@ Artifacts are grouped by scenario and experiment run under `artifacts/fault-lab`
 | File | Evidence |
 | --- | --- |
 | `scenario.json` | Exact input definition |
-| `manifest.json` | Scenario, experiment and acquisition IDs, seed, timestep, source commit/worktree status, scan count and execution result |
+| `manifest.json` | Scenario, experiment and acquisition IDs, seed, timestep, code version and source commit/worktree status, scan count and execution result |
 | `fault_events.jsonl` | ID, target, category, type, parameters, SCHEDULED/ACTIVE/CLEARED/REJECTED, scheduled and actual clocks, outcome |
 | `physical_trace.jsonl` | Complete interval and controller observations in SI with explicit simulation time |
 | `reported_trace.jsonl` | Canonical temperature presentation and quality at every completed scan |

@@ -225,4 +225,8 @@ class Experiment:
     def finish(self) -> None:
         self._elapsed = len(self.scans) * self.scenario.config.dt_s
         self._clear()
+        for fault in self.active.values():
+            assert fault.end is not None
+            self.record(fault, EventType.CLEARED, fault.end, "injection removed during teardown")
+        self.active.clear()
         self.sim.plant = self._baseline

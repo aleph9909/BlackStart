@@ -59,9 +59,13 @@ def test_full_stack_and_dashboard_evidence(tmp_path):
         assert len(list((output / "full_stack").glob("*/grafana/*.png"))) >= 4
 
 
-def test_cancellation_closes_only_owned_listeners(tmp_path):
+@pytest.mark.parametrize("name", ["opcua_disconnect_recover", "mqtt_outage_replay"])
+def test_cancellation_closes_owned_listeners_and_processes(name, tmp_path):
+    if name == "mqtt_outage_replay":
+        require(postgres_bin, mosquitto_bin)
+
     async def check():
-        experiment = Experiment(load("opcua_disconnect_recover")[0], 1)
+        experiment = Experiment(load(name)[0], 1)
         lab = NetworkLab(experiment, tmp_path)
         task = asyncio.create_task(lab.run())
         async with asyncio.timeout(10):
@@ -72,7 +76,13 @@ def test_cancellation_closes_only_owned_listeners(tmp_path):
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        for port in (lab.modbus_port, int(lab.endpoint.split(":")[2].split("/")[0])):
+        ports = [lab.modbus_port, int(lab.endpoint.split(":")[2].split("/")[0])]
+        if name == "mqtt_outage_replay":
+            for process in (lab.postgres, lab.broker):
+                assert process is not None and process.process is not None
+                assert process.process.returncode is not None
+                ports.append(process.port)
+        for port in ports:
             with pytest.raises(OSError):
                 await asyncio.open_connection("127.0.0.1", port)
 

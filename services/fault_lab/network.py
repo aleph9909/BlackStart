@@ -25,7 +25,7 @@ from packages.telemetry.config import DatabaseConfig, MqttConfig, PipelineConfig
 from packages.telemetry.pipeline import TelemetryPipeline
 from packages.telemetry.serialization import deserialize
 from services.fault_lab.experiment import EventType, Experiment
-from services.fault_lab.scenario import Category, Fault, FaultType
+from services.fault_lab.scenario import Category, Check, Fault, FaultType
 from services.observability.demo import capture, metric_is, panel_values, validate_panels
 from services.observability.development import Grafana, Prometheus, provision_reader
 from services.telemetry_pipeline.development import Mosquitto, Postgres, free_port
@@ -151,6 +151,7 @@ class NetworkLab:
                 if self._ua_online and not self._ua_drop:
                     await self.ua.publish_snapshot(self.experiment.runtime.snapshot())
             await asyncio.sleep(PACE_S)
+        self.experiment.finish()
 
     async def _record_after(
         self,
@@ -529,8 +530,10 @@ class NetworkLab:
                                 if fault.category == Category.COMMUNICATION:
                                     tasks.create_task(self._fault(fault))
                         await self._sensor_history()
-                        if self.grafana is not None:
+                        if any(check.check == Check.DASHBOARDS for check in scenario.checks):
                             await self._dashboard_evidence(screenshots)
+                        elif screenshots is not None and self.grafana is not None:
+                            await capture(self.grafana, screenshots)
                         if self.functions != {2, 4}:
                             raise RuntimeError(
                                 f"expected Modbus FC2/FC4 reads, got {self.functions}"

@@ -16,6 +16,8 @@ from services.fault_lab.scenario import CATALOG, load
 
 def run(name: str, seed: int, output: Path, screenshots: bool = False) -> int:
     scenario, data = load(name)
+    if screenshots and scenario.infrastructure != "observability":
+        raise ValueError("--screenshots requires observability infrastructure")
     ex = Experiment(scenario, seed)
     directory = output / scenario.scenario_id / ex.run_id
     directory.mkdir(parents=True)

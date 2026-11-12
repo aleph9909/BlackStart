@@ -5,6 +5,7 @@ import subprocess
 from collections.abc import Iterable
 from dataclasses import asdict
 from enum import Enum
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from services.fault_lab.assertions import Result
@@ -27,6 +28,22 @@ def _jsonl(path: Path, rows: Iterable[object]) -> None:
             stream.write(json.dumps(row, default=_enum, allow_nan=False) + "\n")
 
 
+def _revision() -> tuple[str | None, bool | None]:
+    root = Path(__file__).resolve().parents[2]
+    if not (root / ".git").exists():
+        return None, None
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, text=True, capture_output=True, check=True
+        ).stdout.strip()
+        changes = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=root, text=True, capture_output=True, check=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None, None
+    return commit, bool(changes)
+
+
 def write(
     directory: Path,
     ex: Experiment,
@@ -36,18 +53,11 @@ def write(
 ) -> bool:
     passed = error is None and bool(results) and all(result.passed for result in results)
     status = "PASS" if passed else "FAIL"
-    version = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        text=True,
-        capture_output=True,
-        check=False,
-    ).stdout.strip()
-    dirty = subprocess.run(
-        ["git", "status", "--porcelain"],
-        text=True,
-        capture_output=True,
-        check=False,
-    ).stdout.strip()
+    revision, dirty = _revision()
+    try:
+        package_version = version("blackstart")
+    except PackageNotFoundError:
+        package_version = None
     _json(directory / "scenario.json", scenario)
     _json(
         directory / "manifest.json",
@@ -57,8 +67,9 @@ def write(
             "seed": ex.seed,
             "dt_s": ex.scenario.config.dt_s,
             "source_run_id": ex.source_run_id,
-            "commit": version or None,
-            "dirty_worktree": bool(dirty) if version else None,
+            "commit": revision,
+            "code_version": package_version,
+            "dirty_worktree": dirty,
             "status": status,
             "error": error,
             "completed_scans": len(ex.scans),
