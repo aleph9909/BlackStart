@@ -122,8 +122,10 @@ async def metric_is(prometheus: Prometheus, expression: str, expected: float) ->
     await eventually(check)
 
 
-async def grafana_query(grafana: Grafana, target: dict[str, object]) -> dict[str, object]:
-    now = int(datetime.now(UTC).timestamp() * 1000)
+async def grafana_query(
+    grafana: Grafana, target: dict[str, object], *, end_ms: int | None = None
+) -> dict[str, object]:
+    end_ms = int(datetime.now(UTC).timestamp() * 1000) if end_ms is None else end_ms
     # Interval/range variables are normally interpolated by Grafana's browser.
     # SQL timeFilter/timeTo/timeGroupAlias macros still execute in the real server.
     query = dict(target)
@@ -139,8 +141,8 @@ async def grafana_query(grafana: Grafana, target: dict[str, object]) -> dict[str
         grafana.url,
         "/api/ds/query",
         {
-            "from": str(now - 300_000),
-            "to": str(now),
+            "from": str(end_ms - 300_000),
+            "to": str(end_ms),
             "queries": [{**query, "intervalMs": 1000, "maxDataPoints": 10000}],
             "scopedVars": {"__interval": {"text": "1s", "value": "1s"}},
         },
@@ -187,12 +189,14 @@ async def latency_stats(prometheus: Prometheus) -> tuple[int, int, float, float]
     return int(counts[0]), int(counts[1]), means[0], means[1]
 
 
-async def panel_values(grafana: Grafana, uid: str, title: str) -> list[object]:
+async def panel_values(
+    grafana: Grafana, uid: str, title: str, *, end_ms: int | None = None
+) -> list[object]:
     document = dashboards()[uid]
     panel = next(p for p in objects(document["panels"]) if p["title"] == title)
     values: list[object] = []
     for target in objects(panel["targets"]):
-        values.extend(frame_values(await grafana_query(grafana, target)))
+        values.extend(frame_values(await grafana_query(grafana, target, end_ms=end_ms)))
     return values
 
 
@@ -242,6 +246,9 @@ async def capture(grafana: Grafana, destination: Path) -> int:
     from playwright.async_api import async_playwright, expect
 
     destination.mkdir(parents=True, exist_ok=True)
+    # Pin browser queries and reference queries to the same completed UTC second.
+    # A moving range can compare a rendered GOOD value with a later source failure.
+    end_ms = (int(datetime.now(UTC).timestamp()) - 1) * 1000
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch()
         try:
@@ -251,7 +258,7 @@ async def capture(grafana: Grafana, destination: Path) -> int:
             for uid, document in dashboards().items():
                 panels = objects(document["panels"])
                 await page.goto(
-                    grafana.url + f"/d/{uid}?from=now-5m&to=now&refresh=&kiosk",
+                    grafana.url + f"/d/{uid}?from={end_ms - 300_000}&to={end_ms}&refresh=&kiosk",
                     wait_until="domcontentloaded",
                 )
                 # Grafana lazily mounts panels outside the scrolling viewport. Visit
@@ -269,7 +276,7 @@ async def capture(grafana: Grafana, destination: Path) -> int:
                     # Query success alone cannot prove that a stat renders text:
                     # Grafana's default reducer selects numeric fields only.
                     if panel["type"] == "stat" and "rawSql" in objects(panel["targets"])[0]:
-                        expected = await panel_values(grafana, uid, title)
+                        expected = await panel_values(grafana, uid, title, end_ms=end_ms)
                         if len(expected) != 1 or not isinstance(expected[0], str):
                             continue
                         await expect(container.get_by_text(expected[0], exact=True)).to_be_visible()

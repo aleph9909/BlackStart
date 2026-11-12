@@ -264,3 +264,6 @@ This avoids external key retrieval during startup; it does not allow unsigned or
 modified plugins. Upgrading Grafana updates the embedded key and bundled plugins
 together. Uptime and restart panels explicitly select the telemetry scrape job,
 separately from Prometheus self-monitoring.
+
+Browser acceptance fixes one absolute observed-UTC window for the rendered dashboards
+and their reference queries. Live source transitions can continue during capture.
