@@ -143,3 +143,7 @@ The twin restores the same scheduler and physical configuration logic. Active an
 pending sensor faults and network-owned experiments are outside checkpoint schema 1.
 
 See the [digital twin guide](DIGITAL_TWIN.md).
+
+Acceptance waits for the finite prefix already accepted by the pipeline to reach its
+PostgreSQL commit boundary. Live polling can continue during the history and dashboard
+queries. The prefix check requires zero ingress drops.
