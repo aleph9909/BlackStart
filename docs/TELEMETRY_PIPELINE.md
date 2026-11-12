@@ -366,3 +366,9 @@ Prometheus stores service health/counters/latencies. Publish latency starts at o
 creation, not the edge-observed or synthetic source clock. Native acceptance validates
 real datasource queries, least-privilege denials, four service outages and browser
 screenshots. See OBSERVABILITY.md and ADR-0007; later fault/twin/AI phases remain deferred.
+
+## Phase 9 investigator read path
+
+A dedicated SELECT-only view exposes typed history, acquisition-run UUID and the retained
+publication mark. The role has no raw outbox or writer access. Phase 5 remains the durability
+boundary. See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).

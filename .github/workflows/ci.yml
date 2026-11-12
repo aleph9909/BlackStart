@@ -64,6 +64,17 @@ jobs:
           python -m services.edge_gateway.demo
           python -m services.telemetry_pipeline.demo
 
+      - name: Phase 8 detached digital twin demonstration
+        run: python -m services.digital_twin demo --output artifacts/twin
+
+      - name: Save Phase 9 investigator acceptance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: investigator-acceptance
+          path: artifacts/investigator
+          if-no-files-found: error
+
       - name: Save actual Grafana screenshots and acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
