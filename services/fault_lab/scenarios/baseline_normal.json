@@ -1,0 +1,17 @@
+{
+  "id": "baseline_normal",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    }
+  ],
+  "checks": [
+    {
+      "check": "normal"
+    }
+  ]
+}

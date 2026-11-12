@@ -1,0 +1,26 @@
+{
+  "id": "modbus_disconnect_recover",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "mb",
+      "type": "MODBUS_DISCONNECT",
+      "target": "modbus",
+      "start": 1,
+      "end": 3
+    }
+  ],
+  "checks": [
+    {
+      "check": "network_recovery",
+      "fault": "mb"
+    }
+  ],
+  "infrastructure": "protocols"
+}

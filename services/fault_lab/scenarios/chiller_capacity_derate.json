@@ -1,0 +1,29 @@
+{
+  "id": "chiller_capacity_derate",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "derate",
+      "type": "CHILLER_CAPACITY_DERATE",
+      "target": "CH-01",
+      "start": 410,
+      "end": 530,
+      "parameters": {
+        "capacity_factor": 0.6
+      }
+    }
+  ],
+  "checks": [
+    {
+      "check": "capacity_limited",
+      "fault": "derate"
+    }
+  ],
+  "heat_load_w": 400000
+}

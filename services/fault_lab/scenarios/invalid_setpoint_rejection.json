@@ -1,0 +1,30 @@
+{
+  "id": "invalid_setpoint_rejection",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "invalid",
+      "type": "INVALID_SETPOINT",
+      "target": "control.chws.setpoint",
+      "start": 410,
+      "parameters": {
+        "setpoint_c": 25
+      }
+    }
+  ],
+  "checks": [
+    {
+      "check": "invalid_request_atomic",
+      "fault": "invalid"
+    },
+    {
+      "check": "normal"
+    }
+  ]
+}

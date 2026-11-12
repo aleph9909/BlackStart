@@ -230,3 +230,10 @@ setpoint/mode, output, final commands, observations and owners remain separately
 Source timing remains the scan start; resulting physical temperatures are at interval
 end. The original controlled runner and all equations, gates and demonstrations above
 are unchanged. See PROTOCOLS.md and ADR-0004 for the new boundary.
+
+## Phase 7 controlled failure scenarios
+
+Faulted pump or loop performance reaches current-scan proof before the controller issues
+its command. Previous measured/model flow proof remains in effect. Reporting faults
+are applied after control and physics. Operator scenarios use the same pending-request
+validation and one-scan reset consumption as other industrial requests.

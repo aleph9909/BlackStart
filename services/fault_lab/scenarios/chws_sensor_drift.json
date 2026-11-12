@@ -1,0 +1,28 @@
+{
+  "id": "chws_sensor_drift",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "drift",
+      "type": "SENSOR_DRIFT",
+      "target": "plant.chws.temperature",
+      "start": 410,
+      "end": 440,
+      "parameters": {
+        "rate_c_s": 0.035
+      }
+    }
+  ],
+  "checks": [
+    {
+      "check": "sensor_response",
+      "fault": "drift"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "hydraulic_restriction_moderate",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "restriction",
+      "type": "HYDRAULIC_RESTRICTION",
+      "target": "loop",
+      "start": 410,
+      "end": 435,
+      "parameters": {
+        "resistance_factor": 1.3
+      }
+    }
+  ],
+  "checks": [
+    {
+      "check": "restriction_safe",
+      "fault": "restriction"
+    }
+  ]
+}

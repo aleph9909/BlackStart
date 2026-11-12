@@ -29,17 +29,13 @@ class IndustrialSimulation:
         self.runtime = runtime
         self.config = config or SimulationConfig()
         self.plant = ChilledWaterPlant()
-        full_flow = self.plant.pump.operating_point(
-            PumpCommand(1), self.plant.config.hydraulic_loop
-        )
+        full_flow = self.plant.operating_point(PumpCommand(1))
         # Any future valid manual request and the shutdown fallback must be numerically safe.
         if self.config.dt_s > self.plant.maximum_timestep_s(full_flow.water_flow_kg_s):
             raise ValueError("dt_s exceeds full-speed passive mixing limit")
         self.clock = FixedStepClock(self.config.dt_s)
         self.controller = PlantController(
-            lambda command: self.plant.pump.operating_point(
-                command, self.plant.config.hydraulic_loop
-            ),
+            lambda command: self.plant.operating_point(command),
             PlantControllerConfig(pid=PIDConfig(sample_time_s=self.config.dt_s)),
         )
         self.physical = PlantState(
@@ -49,14 +45,14 @@ class IndustrialSimulation:
         self.control_state = PlantControlState()
         self.previous_flow = PumpObservation()
 
-    def step(self) -> ControlledSample:
+    def step(self, *, heat_load_w: float | None = None) -> ControlledSample:
         # No await between request capture, control, physics and snapshot publication.
         output = self.controller.step(
             self.control_state,
             self.runtime.take_request(),
             self.physical,
             self.previous_flow,
-            heat_load_w=self.config.heat_load_w,
+            heat_load_w=self.config.heat_load_w if heat_load_w is None else heat_load_w,
             dt_s=self.config.dt_s,
         )
         start = self.clock.now_s

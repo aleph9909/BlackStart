@@ -1,0 +1,52 @@
+{
+  "id": "pump_degradation",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "pump",
+      "type": "PUMP_DEGRADATION",
+      "target": "P-101",
+      "start": 410,
+      "end": 435,
+      "parameters": {
+        "head_factor": 0.07
+      }
+    },
+    {
+      "id": "stop_reset",
+      "type": "STOP_RESET",
+      "target": "request.reset",
+      "start": 445
+    },
+    {
+      "id": "restart",
+      "type": "START",
+      "target": "request.run",
+      "start": 455
+    }
+  ],
+  "checks": [
+    {
+      "check": "pump_degraded",
+      "fault": "pump"
+    },
+    {
+      "check": "same_scan_trip",
+      "fault": "pump"
+    },
+    {
+      "check": "latched_after_clear",
+      "fault": "pump"
+    },
+    {
+      "check": "legitimate_restart",
+      "fault": "stop_reset"
+    }
+  ]
+}

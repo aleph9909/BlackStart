@@ -93,7 +93,7 @@ Permanent engineering instructions for contributors and coding agents working on
 - Keep ingress bounded/drop-counted. PostgreSQL commit is the durability boundary; DB outages beyond memory capacity lose records explicitly.
 - Retry only transient infrastructure failures; schema/auth/data/programming errors must surface.
 - Use real PostgreSQL/Mosquitto acceptance, including restart/outage/rollback, and package versioned SQL migrations.
-- Phase 7 fault laboratory and later twin/AI/command UI/hardware functionality remain out of scope.
+- Twin, AI, command UI and hardware functionality remain out of scope.
 
 ## Phase 6 observability invariants
 
@@ -109,6 +109,15 @@ Permanent engineering instructions for contributors and coding agents working on
 - Timing observer failure is counted and isolated from commit/PUBACK/mark progression.
 - Provision real dashboards/datasources and validate every target through real Grafana in CI.
 - Require real Prometheus, Grafana, PostgreSQL, Mosquitto and browser screenshots for acceptance.
+
+## Phase 7 experiment invariants
+
+- Apply physical configuration before proof and use the same operating point in physics.
+- Carry plant inventories, PID state and trip latches through fault clearing.
+- Fault only the canonical temperature presentations. Keep trusted physical inputs unchanged.
+- Route operator scenarios through validated requests. Separate fault truth from telemetry.
+- Interrupt lab-owned resources only. Record scheduled versus actual network timing.
+- Keep required Phase 7 full-stack evidence and browser rendering in real infrastructure CI.
 
 ## Engineering conventions
 
