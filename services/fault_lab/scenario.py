@@ -118,6 +118,7 @@ class Fault:
     end: float | None
     value: float | None
     seed: int | None
+    after: str | None
 
     @property
     def category(self) -> Category:
@@ -130,7 +131,9 @@ class Fault:
 
     @classmethod
     def parse(cls, source: object) -> "Fault":
-        data = fields(source, {"id", "type", "target", "start"}, {"end", "parameters", "seed"})
+        data = fields(
+            source, {"id", "type", "target", "start"}, {"end", "parameters", "seed", "after"}
+        )
         name = data["type"]
         if not isinstance(name, str):
             raise ValueError("fault type must be a string")
@@ -158,7 +161,10 @@ class Fault:
         if "seed" in data and (type(seed) is not int or kind != FaultType.SENSOR_NOISE):
             raise ValueError("only noise accepts an integer fault seed")
         assert seed is None or isinstance(seed, int)
-        return cls(identifier(data["id"]), kind, target, start, end, value, seed)
+        after = identifier(data["after"]) if "after" in data else None
+        if after is not None and rule.category != COMMUNICATION:
+            raise ValueError("only communication faults accept an after dependency")
+        return cls(identifier(data["id"]), kind, target, start, end, value, seed, after)
 
 
 def scan_at(time_s: float, config: SimulationConfig) -> int:
@@ -229,6 +235,8 @@ class Scenario:
         if len(by_id) != len(parsed):
             raise ValueError("fault IDs must be unique")
         for i, f in enumerate(parsed):
+            if f.after is not None and f.after not in {earlier.fault_id for earlier in parsed[:i]}:
+                raise ValueError("after must reference an earlier fault or operator action")
             if f.category == COMMUNICATION:
                 if infrastructure == "none" or (
                     f.kind == FaultType.MQTT_OUTAGE and infrastructure == "protocols"

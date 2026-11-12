@@ -69,7 +69,11 @@ Network start/end are wall-clock elapsed seconds after the owned acquisition sta
 Listener shutdown, resubscription, health qualification, and QoS acknowledgement are
 asynchronous. The ledger records the requested time, actual wall time and contemporaneous
 simulation clock. A recovery can occur after the scheduled end while the lab obtains
-outage evidence. Independent sources retain their existing backoff. Recovery checks
+outage evidence. Optional `after` references an earlier declared fault or operator action.
+The network fault starts once its wall deadline and the prerequisite are satisfied. A
+simulation prerequisite must have cleared, and a communication prerequisite must have
+passed recovery checks. Waiting shifts the intended interruption duration forward.
+Independent sources retain their existing backoff. Recovery checks
 expect the peer industrial source to continue acquiring.
 
 ## Injection boundaries

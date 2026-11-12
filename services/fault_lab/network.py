@@ -32,6 +32,7 @@ from services.telemetry_pipeline.development import Mosquitto, Postgres, free_po
 
 RETRY = Backoff(0.05, 0.2)
 PACE_S = 0.05
+WARMUP_S = 375
 UA, MB = SourceProtocol.OPC_UA, SourceProtocol.MODBUS_TCP
 
 
@@ -43,6 +44,7 @@ class NetworkLab:
         self.ua = OpcUaServer(experiment.runtime, self.endpoint)
         self.mb = ModbusServer(experiment.runtime, port=self.modbus_port)
         self._ua_lock = asyncio.Lock()
+        self._target_locks = {name: asyncio.Lock() for name in ("opcua", "modbus", "mqtt")}
         self._ua_online = True
         self._ua_drop = False
         self.records: list[TelemetryRecord] = []
@@ -179,7 +181,7 @@ class NetworkLab:
     def _event(self, f: Fault, event: EventType, scheduled: float, outcome: str) -> None:
         self.experiment.record(f, event, scheduled, outcome, wall_elapsed=self._elapsed())
 
-    async def _industrial_outage(self, fault: Fault) -> str:
+    async def _industrial_outage(self, fault: Fault, recover_at: float) -> str:
         assert fault.end is not None
         is_ua = fault.kind == FaultType.OPCUA_DISCONNECT
         target, peer = (UA, MB) if is_ua else (MB, UA)
@@ -203,7 +205,7 @@ class NetworkLab:
         metric = f'blackstart_edge_source_up{{protocol="{fault.target}"}}'
         if self.prometheus is not None:
             await metric_is(self.prometheus, metric, 0)
-        await self._at(fault.end)
+        await self._at(recover_at)
         index = len(self.records)
         await (self._start_ua() if is_ua else self._start_modbus())
         self._event(fault, EventType.CLEARED, fault.end, "lab listener restarted")
@@ -238,10 +240,10 @@ class NetworkLab:
             f"{observed.metadata.generation}"
         )
 
-    async def _mqtt_outage(self, fault: Fault) -> str:
+    async def _mqtt_outage(self, fault: Fault, recover_at: float) -> str:
         assert fault.end is not None
         assert self.pipeline is not None and self.broker is not None and self.postgres is not None
-        pipeline, repository = self.pipeline, self.pipeline.repository
+        pipeline = self.pipeline
         await self.broker.stop()
         offline = datetime.now(UTC)
         self._event(fault, EventType.ACTIVE, fault.start, "lab Mosquitto stopped")
@@ -254,34 +256,38 @@ class NetworkLab:
         if self.prometheus is not None:
             await metric_is(self.prometheus, "blackstart_mqtt_up", 0)
             await metric_is(self.prometheus, "blackstart_postgres_up", 1)
-        await self._at(fault.end)
-        pending = [
-            entry
-            for entry in await repository.pending(1024)
-            if entry.created_at is not None and entry.created_at >= offline
-        ]
-        assert pending, "no newly committed outbox rows during broker outage"
-        outage_commits = pipeline.health.stored_events - stored
-        await self.broker.start()
-        self._event(fault, EventType.CLEARED, fault.end, "lab Mosquitto restarted")
+        await self._at(recover_at)
         connection = await asyncpg.connect(self.postgres.dsn)
         try:
+            pending = await connection.fetch(
+                "SELECT id, event_id, payload FROM blackstart.mqtt_outbox "
+                "WHERE published_at IS NULL AND created_at >= $1 ORDER BY id",
+                offline,
+            )
+            assert pending, "no newly committed outbox rows during broker outage"
+            outage_commits = pipeline.health.stored_events - stored
+            await self.broker.start()
+            self._event(fault, EventType.CLEARED, fault.end, "lab Mosquitto restarted")
             async with asyncio.timeout(20):
                 while True:
                     rows = await connection.fetch(
                         "SELECT id, event_id, payload, published_at, qos, attempt_count "
                         "FROM blackstart.mqtt_outbox WHERE id = ANY($1::bigint[]) ORDER BY id",
-                        [entry.id for entry in pending],
+                        [entry["id"] for entry in pending],
                     )
                     if len(rows) == len(pending) and all(
                         r["published_at"] is not None for r in rows
                     ):
                         break
                     await asyncio.sleep(0.05)
-            identities = [deserialize(entry.payload).event_id for entry in pending]
-            assert identities == [r["event_id"] for r in rows]
+            identities = [deserialize(entry["payload"]).event_id for entry in pending]
+            assert (
+                identities
+                == [entry["event_id"] for entry in pending]
+                == [r["event_id"] for r in rows]
+            )
             assert all(
-                r["payload"] == entry.payload and r["qos"] == 1 and r["attempt_count"] >= 1
+                r["payload"] == entry["payload"] and r["qos"] == 1 and r["attempt_count"] >= 1
                 for entry, r in zip(pending, rows, strict=True)
             )
         finally:
@@ -302,7 +308,7 @@ class NetworkLab:
             f"{len(identities)} pending rows acknowledged with unchanged event IDs"
         )
 
-    async def _publication_drop(self, fault: Fault) -> str:
+    async def _publication_drop(self, fault: Fault, recover_at: float) -> str:
         assert fault.end is not None
         async with self._ua_lock:
             self._ua_drop = True
@@ -310,7 +316,7 @@ class NetworkLab:
         self._event(fault, EventType.ACTIVE, fault.start, "OPC UA scan publications suppressed")
         generation = self.gateway.health[UA].generation
         await self._record_after(len(self.records), MB, self.gateway.health[MB].generation)
-        await self._at(fault.end)
+        await self._at(recover_at)
         async with self._ua_lock:
             resume = self.experiment.sim.clock.now_s
             index = len(self.records)
@@ -332,16 +338,38 @@ class NetworkLab:
             f"{start:g} and {resume:g} simulation s were skipped without replay"
         )
 
+    async def _wait_prerequisite(self, fault: Fault) -> None:
+        if fault.after is None:
+            return
+        predecessor = next(f for f in self.experiment.scenario.faults if f.fault_id == fault.after)
+        async with asyncio.timeout(25):
+            while True:
+                if predecessor.category == Category.COMMUNICATION:
+                    if self.experiment.infrastructure_results.get(
+                        predecessor.fault_id, (False, "")
+                    )[0]:
+                        return
+                elif any(
+                    event.fault_id == predecessor.fault_id and event.event_type == EventType.CLEARED
+                    for event in self.experiment.events
+                ):
+                    return
+                await asyncio.sleep(0.02)
+
     async def _fault(self, fault: Fault) -> None:
+        assert fault.end is not None
         await self._at(fault.start)
         try:
-            match fault.kind:
-                case FaultType.MQTT_OUTAGE:
-                    evidence = await self._mqtt_outage(fault)
-                case FaultType.OPCUA_PUBLICATION_DROP:
-                    evidence = await self._publication_drop(fault)
-                case _:
-                    evidence = await self._industrial_outage(fault)
+            await self._wait_prerequisite(fault)
+            async with self._target_locks[fault.target]:
+                recover_at = max(fault.end, self._elapsed() + fault.end - fault.start)
+                match fault.kind:
+                    case FaultType.MQTT_OUTAGE:
+                        evidence = await self._mqtt_outage(fault, recover_at)
+                    case FaultType.OPCUA_PUBLICATION_DROP:
+                        evidence = await self._publication_drop(fault, recover_at)
+                    case _:
+                        evidence = await self._industrial_outage(fault, recover_at)
         except (AssertionError, TimeoutError) as exc:
             detail = str(exc) or type(exc).__name__
             self.experiment.infrastructure_results[fault.fault_id] = (False, detail)
@@ -430,10 +458,17 @@ class NetworkLab:
             datetime.now(UTC),
             source=UA,
         )
-        assert any(event.record.value is True for event in trip_history)
+        assert any(
+            event.record.value is True and event.record.quality == EdgeQuality.GOOD
+            for event in trip_history
+        ), "PostgreSQL history lacks a GOOD loss-of-flow observation"
         # Check all four provisioned dashboards, including the Controls & Safety trend.
         sql, prom = await validate_panels(self.grafana, require_data=True)
         values = await panel_values(self.grafana, "blackstart-history", "P-101 mass flow")
+        safety = await panel_values(
+            self.grafana, "blackstart-controls", "Interlock activation history"
+        )
+        assert "ACTIVE" in safety, "Grafana Controls & Safety lacks the active interlock"
         threshold = self.experiment.sim.controller.config.minimum_flow_kg_s
         assert any(isinstance(v, float) and 0 < v < threshold for v in values), (
             "Grafana P-101 history did not show reduced nonzero flow below the trip threshold"
@@ -454,10 +489,10 @@ class NetworkLab:
                 for f in scenario.faults
                 if f.category in (Category.PHYSICAL, Category.SENSOR)
             ),
-            default=400,
+            default=WARMUP_S,
         )
         while len(self.experiment.scans) < scenario.config.steps - 1 and (
-            len(self.experiment.scans) * scenario.config.dt_s < min(400, first)
+            len(self.experiment.scans) * scenario.config.dt_s < min(WARMUP_S, first)
         ):
             self.experiment.step()
 

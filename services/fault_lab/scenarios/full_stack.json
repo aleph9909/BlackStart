@@ -1,6 +1,6 @@
 {
   "id": "full_stack",
-  "steps": 810,
+  "steps": 850,
   "faults": [
     {
       "id": "start",
@@ -44,15 +44,17 @@
       "id": "ua",
       "type": "OPCUA_DISCONNECT",
       "target": "opcua",
-      "start": 8,
-      "end": 11
+      "start": 10,
+      "end": 13,
+      "after": "bias"
     },
     {
       "id": "mqtt",
       "type": "MQTT_OUTAGE",
       "target": "mqtt",
-      "start": 15,
-      "end": 18
+      "start": 17,
+      "end": 20,
+      "after": "ua"
     }
   ],
   "checks": [
