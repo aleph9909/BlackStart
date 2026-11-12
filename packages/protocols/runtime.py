@@ -2,7 +2,7 @@
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from threading import RLock
 from types import MappingProxyType
 
@@ -15,6 +15,32 @@ TEMPERATURE_MEASUREMENTS = frozenset(("plant.chws.temperature", "plant.chwr.temp
 TemperatureMeasurement = Callable[[str, float, float], float | None]
 
 
+WRITABLE_REQUESTS = frozenset(name for name, tag in TAGS.items() if tag.access == Access.READ_WRITE)
+
+
+@dataclass(frozen=True)
+class PendingRequestState:
+    request: PlantControlRequest
+    accepted_at_s: tuple[tuple[str, float], ...]
+    boundary_s: float
+
+    def __post_init__(self) -> None:
+        names = tuple(name for name, _ in self.accepted_at_s)
+        if len(names) != len(WRITABLE_REQUESTS) or set(names) != WRITABLE_REQUESTS:
+            raise ValueError("checkpoint must include each writable request timestamp")
+        if (
+            not math.isfinite(self.boundary_s)
+            or self.boundary_s < 0
+            or any(
+                not math.isfinite(at) or not 0 <= at <= self.boundary_s
+                for _, at in self.accepted_at_s
+            )
+        ):
+            raise ValueError("invalid request checkpoint timestamp")
+        if not 277.15 <= self.request.setpoint_k <= 293.15:
+            raise ValueError("pending setpoint is outside the protocol range")
+
+
 class ProtocolRuntime:
     """Synchronous critical sections never await; both adapters share this bridge.
 
@@ -23,17 +49,35 @@ class ProtocolRuntime:
     Reset is consumed once by take_request. No method can write physics/control state.
     """
 
-    def __init__(self, measurement: TemperatureMeasurement | None = None) -> None:
+    def __init__(
+        self,
+        measurement: TemperatureMeasurement | None = None,
+        *,
+        pending: PendingRequestState | None = None,
+    ) -> None:
         self._measurement = measurement
         self._lock = RLock()
-        self._request = PlantControlRequest()
-        self._time_s = 0.0
+        self._request = PlantControlRequest() if pending is None else pending.request
+        self._time_s = 0.0 if pending is None else pending.boundary_s
         self._values: Mapping[str, TagValue] = MappingProxyType(
             {name: TagValue(None, 0, Quality.UNAVAILABLE) for name in TAGS}
         )
-        self._request_times = {
-            name: 0.0 for name, d in TAGS.items() if d.access == Access.READ_WRITE
-        }
+        self._request_times = (
+            dict.fromkeys(WRITABLE_REQUESTS, 0.0)
+            if pending is None
+            else dict(pending.accepted_at_s)
+        )
+
+    @property
+    def has_measurement_projection(self) -> bool:
+        return self._measurement is not None
+
+    def export_pending(self) -> PendingRequestState:
+        """Read pending intent atomically, without consuming the reset pulse."""
+        with self._lock:
+            return PendingRequestState(
+                self._request, tuple(sorted(self._request_times.items())), self._time_s
+            )
 
     def take_request(self) -> PlantControlRequest:
         with self._lock:

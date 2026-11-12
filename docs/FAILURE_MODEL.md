@@ -68,3 +68,11 @@ reported temperature. It can exercise existing request validation and isolate ow
 industrial listeners or a disposable broker. Each experiment records injected, physical
 and observed truth with their actual times. The lab's scope is described in the
 [fault laboratory guide](FAULT_LABORATORY.md).
+
+## Phase 8 fault continuation
+
+A branch can inherit an active physical fault with a pending clearing transition.
+Equipment latches and timers continue from the checkpoint. Exact capture rejects
+active or pending sensor faults and network-infrastructure experiments.
+
+See the [digital twin guide](DIGITAL_TWIN.md).

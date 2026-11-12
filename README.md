@@ -302,3 +302,10 @@ Run `python -m services.fault_lab list` to see the scenario catalog. Try
 `python -m services.fault_lab run --scenario hydraulic_restriction_trip` for the
 same-scan circulation-loss trip and legitimate restart. The [fault laboratory guide](docs/FAULT_LABORATORY.md)
 covers isolated network/pipeline experiments, evidence files and full-stack acceptance.
+
+## Phase 8 digital twin
+
+Run `python -m services.digital_twin demo` to compare a baseline, higher CHWS
+setpoint and hydraulic restriction from one captured plant state. The demo verifies
+exact replay and saves a checkpoint, aligned traces, comparison chart and report.
+See the [digital twin guide](docs/DIGITAL_TWIN.md) for the CLI and Python API.

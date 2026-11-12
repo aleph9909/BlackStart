@@ -2,8 +2,9 @@
 
 ## Current phase
 
-**Phase 6 — Observability and Grafana is implemented.** Phases 0–5 are merged into main.
-Phase 7 fault laboratory is implemented on its review branch. Required full-stack acceptance runs in CI.
+**Phases 0–7 are merged into main.** Phase 7 PR #8 merged at
+`a522a2d94ad75ace60d836f32f4f3afdda09ea32`. Phase 8 implements checkpointing and
+isolated comparison on its review branch.
 Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
@@ -327,7 +328,7 @@ so the managed workspace cannot replace full required-infrastructure CI with moc
 the Phase 2 schedule and unchanged IndustrialSimulation. After the original sequence
 it restarts for continuous inspection. Grafana, metrics and acquisition receive no
 request capability. Prometheus/Grafana histories persist in named Compose volumes;
-there is no new alarm engine, retention policy, twin or AI.
+there is no new alarm engine, retention policy or AI.
 See OBSERVABILITY.md and ADR-0007 for complete commands and contracts.
 
 ## Phase 7 isolated fault laboratory
@@ -342,6 +343,17 @@ interrupt them or a disposable broker on wall time, recording actual outage/reco
 Real edge, PostgreSQL, MQTT and Phase 6 dashboards support acceptance. Local run artifacts
 retain the privileged fault ledger, physical/control trace, canonical measurement trace
 and actual network observations. See [FAULT_LABORATORY.md](docs/FAULT_LABORATORY.md).
+
+## Phase 8 authoritative checkpoint and isolated forecast
+
+`services.simulator.scan.ControlledScan` owns the synchronous industrial scan.
+The industrial service adds transport and pacing around it. The fault lab adds its
+deterministic schedule and effective configuration. The scan owner exports frozen
+physical, control, configuration, previous-flow, pending-intent and clock state after
+canonical publication. A Phase 7 owner adds active and pending deterministic faults.
+`services.digital_twin` verifies versioned JSON, restores fresh branch runtimes and
+writes aligned counterfactual results and reports independently of live history.
+See [DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md).
 
 ## Engineering operating principles for agents and PR review
 
@@ -459,7 +471,7 @@ process-local and lost on exit; old replays may pass after eviction. Cross-proto
 observations are retained separately, without reconciliation. Phase 5 adds durable
 store-and-forward only after PostgreSQL commit; finite precommit memory, event-identity
 scope, at-least-once delivery, one publisher/schema and unbounded database retention remain
-limits. There is no authenticated operator audit. Twins, AI, hardware and command UI remain unimplemented.
+limits. There is no authenticated operator audit. AI, hardware and command UI remain unimplemented.
 
 ### Phase 6 review corrections
 

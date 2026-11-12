@@ -134,3 +134,12 @@ may coalesce samples. Modbus has no native sample timestamp. A missed industrial
 notification is not a durable MQTT message. Only committed outbox messages are
 eligible for QoS 1 replay, which can deliver duplicates without changing event IDs.
 The lab models simulated equipment and lab-owned development services.
+
+## Phase 8 checkpoint handoff
+
+The owning deterministic experiment can export its baseline plant configuration,
+active physical and pending physical/operator faults, seed and current scan state.
+The twin restores the same scheduler and physical configuration logic. Active and
+pending sensor faults and network-owned experiments are outside checkpoint schema 1.
+
+See the [digital twin guide](DIGITAL_TWIN.md).

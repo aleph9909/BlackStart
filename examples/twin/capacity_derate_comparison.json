@@ -1,0 +1,37 @@
+{
+  "experiment_id": "capacity_derate_comparison",
+  "checkpoint": "../../artifacts/twin/checkpoints/plant_0400.json",
+  "horizon_s": 300,
+  "branches": [
+    {
+      "id": "baseline",
+      "interventions": []
+    },
+    {
+      "id": "derated",
+      "interventions": [
+        {
+          "type": "CHILLER_CAPACITY_DERATE",
+          "target": "CH-01",
+          "time_s": 450,
+          "end_time_s": 630,
+          "parameters": {
+            "capacity_factor": 0.6
+          }
+        }
+      ]
+    },
+    {
+      "id": "higher_load",
+      "interventions": [
+        {
+          "type": "LOAD",
+          "time_s": 450,
+          "parameters": {
+            "heat_load_w": 450000
+          }
+        }
+      ]
+    }
+  ]
+}

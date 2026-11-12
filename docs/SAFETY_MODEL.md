@@ -139,3 +139,11 @@ The lab can change physical capability through configuration and submit validate
 operator requests. The existing controller still owns every final command. The chiller
 trip latch remains after physical flow recovers. Operator STOP/reset and subsequent START
 remain required. The reporting callback cannot supply permissives or modify commands.
+
+## Phase 8 branch authority
+
+Each hypothetical future has its own request bridge and the existing controller.
+Shared hydraulic proof, same-scan trips, latches and reset/start sequencing remain
+authoritative. The forecast API consumes a detached checkpoint and declarative inputs.
+
+See the [digital twin guide](DIGITAL_TWIN.md).

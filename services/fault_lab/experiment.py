@@ -1,17 +1,18 @@
 """Fixed-step fault execution over the ordinary industrial simulation."""
 
 import random
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import uuid4
 
-from packages.physics import ChilledWaterPlant
+from packages.physics import ChilledWaterPlant, PlantConfig
 from packages.protocols.runtime import ProtocolRuntime
 from packages.protocols.tags import TagValue
 from services.fault_lab.scenario import Category, Fault, FaultType, Scenario
-from services.industrial_protocols.runtime import IndustrialSimulation
 from services.simulator.controlled import ControlledSample
+from services.simulator.scan import ControlledScan, ScanState, validate_timestep
 
 
 class EventType(StrEnum):
@@ -44,8 +45,28 @@ class Scan:
     temperatures: dict[str, TagValue]
 
 
+@dataclass(frozen=True)
+class FaultState:
+    """Continuation data for deterministic physical faults and operator pulses."""
+
+    scenario_id: str
+    seed: int
+    baseline: PlantConfig
+    active: tuple[Fault, ...]
+    pending: tuple[Fault, ...]
+
+
 class Experiment:
-    def __init__(self, scenario: Scenario, seed: int) -> None:
+    def __init__(
+        self,
+        scenario: Scenario,
+        seed: int,
+        *,
+        state: ScanState | None = None,
+        faults: FaultState | None = None,
+    ) -> None:
+        if (state is None) != (faults is None):
+            raise ValueError("restore requires both scan and fault state")
         self.scenario = scenario
         self.seed = seed
         self.run_id = str(uuid4())
@@ -54,7 +75,7 @@ class Experiment:
         self.scans: list[Scan] = []
         self.observations: list[dict[str, object]] = []
         self.infrastructure_results: dict[str, tuple[bool, str]] = {}
-        self.active: dict[str, Fault] = {}
+        self.active = {} if faults is None else {f.fault_id: f for f in faults.active}
         self._last_reported: dict[str, float] = {}
         self._frozen: dict[str, float] = {}
         self._random = {
@@ -63,13 +84,47 @@ class Experiment:
             if f.kind == FaultType.SENSOR_NOISE
         }
         self._elapsed = 0.0
-        self.runtime = ProtocolRuntime(self._measure)
-        self.sim = IndustrialSimulation(self.runtime, scenario.config)
-        self._baseline = self.sim.plant
+        self.runtime = ProtocolRuntime(
+            self._measure, pending=None if state is None else state.pending
+        )
+        self.sim = (
+            ControlledScan(self.runtime, scenario.config)
+            if state is None
+            else ControlledScan(self.runtime, state=state)
+        )
+        self._baseline = self.sim.plant if faults is None else ChilledWaterPlant(faults.baseline)
         self._plants: dict[tuple[Fault, ...], ChilledWaterPlant] = {(): self._baseline}
-        self._pending = tuple(f for f in scenario.faults if f.category != Category.COMMUNICATION)
+        self._pending = (
+            tuple(f for f in scenario.faults if f.category != Category.COMMUNICATION)
+            if faults is None
+            else faults.pending
+        )
+        if faults is not None:
+            validate_timestep(self._baseline, self.sim.config.dt_s)
+            if self._physical_conditions()[0].config != self.sim.plant.config:
+                raise ValueError("effective plant configuration does not match active faults")
         for f in scenario.faults:
             self.record(f, EventType.SCHEDULED, f.start, "validated", actual=False)
+
+    def export_fault_state(self) -> FaultState:
+        """Capture owned scheduler state with the scan owner between scans."""
+        if self.scenario.infrastructure != "none":
+            raise ValueError("checkpoints require an experiment without network infrastructure")
+        active = tuple(self.active.values())
+        if any(f.category == Category.SENSOR for f in (*active, *self._pending)):
+            raise ValueError(
+                "active or pending sensor faults require unsupported measurement state"
+            )
+        return FaultState(
+            self.scenario.scenario_id, self.seed, self._baseline.config, active, self._pending
+        )
+
+    @classmethod
+    def restore(cls, state: ScanState, faults: FaultState) -> "Experiment":
+        scenario = Scenario(
+            faults.scenario_id, state.simulation, (*faults.active, *faults.pending), (), "none"
+        )
+        return cls(scenario, faults.seed, state=state, faults=faults)
 
     def record(
         self,
@@ -165,7 +220,7 @@ class Experiment:
                 self.record(fault, EventType.CLEARED, fault.end, "injection removed")
 
     def _physical_conditions(self) -> tuple[ChilledWaterPlant, float]:
-        load = self.scenario.config.heat_load_w
+        load = self.sim.config.heat_load_w
         physical = tuple(f for f in self.active.values() if f.category == Category.PHYSICAL)
         baseline = self._baseline.config
         effective = baseline
@@ -200,8 +255,8 @@ class Experiment:
             self._plants[physical] = ChilledWaterPlant(effective)
         return self._plants[physical], load
 
-    def step(self) -> Scan:
-        self._elapsed = len(self.scans) * self.scenario.config.dt_s
+    def step(self, *, request: Mapping[str, object] | None = None) -> Scan:
+        self._elapsed = self.sim.completed_scans * self.scenario.config.dt_s
         self._clear()
         for fault in self._pending:
             if fault.start > self._elapsed:
@@ -212,6 +267,8 @@ class Experiment:
                 self.active[fault.fault_id] = fault
                 self.record(fault, EventType.ACTIVE, fault.start, "injection applied")
         self._pending = tuple(f for f in self._pending if f.start > self._elapsed)
+        if request is not None:
+            self.runtime.write(request)
         self.sim.plant, load = self._physical_conditions()
         sample = self.sim.step(heat_load_w=load)
         snapshot = self.runtime.snapshot()
@@ -223,7 +280,7 @@ class Experiment:
         return scan
 
     def finish(self) -> None:
-        self._elapsed = len(self.scans) * self.scenario.config.dt_s
+        self._elapsed = self.sim.completed_scans * self.scenario.config.dt_s
         self._clear()
         for fault in self.active.values():
             assert fault.end is not None
