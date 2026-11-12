@@ -66,7 +66,7 @@ Grafana login, low-cardinality metrics, versioned dashboard sources, checksum-pi
 acceptance and Docker Compose make the environment reproducible. Real datasource queries,
 independent source/sink outages, reader ACL denials and browser screenshots are required
 in CI. Physics, controls, industrial authority and durable event identity are unchanged.
-See OBSERVABILITY.md and ADR-0007. Phase 9 and later remain planned.
+See OBSERVABILITY.md and ADR-0007.
 
 ## Phase 7 — Fault laboratory — COMPLETED
 

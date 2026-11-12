@@ -70,8 +70,8 @@ whole-plant validity rule or protection action.
 ## Scope
 
 The original direct-physics experiments require no networking. Phase 3 industrial
-networking and Phase 4 edge acquisition are composed separately below; databases, fault
-frameworks, twins and AI remain future work in `ROADMAP.md`.
+networking, edge acquisition, persistence, experiments, the twin and the investigator
+are composed separately below.
 The Phase 1 scheduled input experiment introduces no equipment state machine; the separate
 Phase 2 controlled runner does.
 

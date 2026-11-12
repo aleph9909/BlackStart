@@ -17,7 +17,14 @@ from services.ai_investigator.forecast import Forecasts
 from services.ai_investigator.history import PostgresHistory
 from services.ai_investigator.knowledge import DEFAULT_DOCS
 from services.ai_investigator.models import Window
-from services.ai_investigator.provider import Call, ModelError, Script, ScriptedProvider, Turn
+from services.ai_investigator.provider import (
+    Call,
+    ModelError,
+    Provider,
+    Script,
+    ScriptedProvider,
+    Turn,
+)
 from services.ai_investigator.tools import Tools
 from services.digital_twin.checkpoint import capture_checkpoint, save_checkpoint
 from services.fault_lab.assertions import evaluate as check_scenario
@@ -460,7 +467,12 @@ def _window(lab: NetworkLab, case: Case) -> Window:
     )
 
 
-async def run_case(case: Case, output: Path) -> Outcome:
+async def run_case(
+    case: Case,
+    output: Path,
+    *,
+    provider: Provider | None = None,
+) -> Outcome:
     scenario, _ = load(case.scenario)
     exp = Experiment(replace(scenario, infrastructure="telemetry"), 42)
     lab = NetworkLab(exp, output / "acceptance-infrastructure" / exp.run_id)
@@ -487,7 +499,12 @@ async def run_case(case: Case, output: Path) -> Outcome:
             Forecasts(approved),
             prometheus_url=running.prometheus.url if running.prometheus else None,
         )
-        outcome = await investigate(case.question, _provider(case, checkpoint_id), tools, output)
+        outcome = await investigate(
+            case.question,
+            provider or _provider(case, checkpoint_id),
+            tools,
+            output,
+        )
         if exp.sim.export_state() != before:
             raise RuntimeError("investigation changed the authoritative plant")
         if outcome.report is None:

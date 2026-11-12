@@ -97,13 +97,15 @@ def main() -> int:
     for name in ("demo", "evaluate", "provider-smoke"):
         command = commands.add_parser(name)
         command.add_argument("--output", type=Path, default=Path("artifacts/investigator"))
+        if name == "provider-smoke":
+            command.add_argument("--full-stack", action="store_true")
     args = parser.parse_args()
     try:
         match args.command:
             case "ask" | "chat":
                 return asyncio.run(_ask(args))
             case "provider-smoke":
-                return asyncio.run(_smoke(args.output))
+                return asyncio.run(_smoke(args.output, full_stack=args.full_stack))
             case "demo" | "evaluate":
                 # Operator-owned tests start the disposable simulation. The model loop never imports
                 # this module in ask/chat and never receives the test runtime or fault ledger.
@@ -119,13 +121,15 @@ def main() -> int:
     return 1
 
 
-async def _smoke(output: Path) -> int:
+async def _smoke(output: Path, *, full_stack: bool) -> int:
     if not os.getenv("OPENAI_API_KEY"):
         print("Real model acceptance not run (OPENAI_API_KEY is absent).")
         return 2
     end = datetime.now(UTC)
     provider = OpenAIProvider()
     try:
+        if full_stack:
+            return await _full_stack_smoke(output, provider)
         outcome = await investigate(
             "Use list_plant_tags to verify the units and timing of pump.p101.flow. "
             "Cite that retrieved canonical definition in your answer.",
@@ -155,6 +159,41 @@ async def _smoke(output: Path) -> int:
         return 0
     finally:
         await provider.close()
+
+
+async def _full_stack_smoke(output: Path, provider: OpenAIProvider) -> int:
+    from services.ai_investigator.evaluation import CHILLER, DEMO, TRIP, run_case
+
+    outcome = await run_case(DEMO, output, provider=provider)
+    print(outcome.directory)
+    assert outcome.report is not None
+    cited = {
+        key
+        for hypothesis in outcome.report.hypotheses
+        if hypothesis.assessment == "supported"
+        for key in hypothesis.evidence
+    }
+    if outcome.report.likely_explanation is not None:
+        cited.update(outcome.report.likely_explanation.evidence)
+    observed = [
+        json.loads(line) for line in (outcome.directory / "evidence.jsonl").read_text().splitlines()
+    ]
+    required = {(TRIP, True), (CHILLER, "FAULTED")}
+    grounded = {
+        (item["data"]["canonical_name"], item["data"]["value"])
+        for item in observed
+        if item["evidence_id"] in cited
+        and item["kind"] == "observation"
+        and item["data"]["quality"] == "GOOD"
+    }
+    if not required <= grounded:
+        print(
+            "Model did not cite both the observed hard interlock and FAULTED state.",
+            file=sys.stderr,
+        )
+        return 1
+    print("PASS real model historical tool calls and cited physical trip evidence")
+    return 0
 
 
 if __name__ == "__main__":

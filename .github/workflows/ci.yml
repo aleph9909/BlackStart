@@ -72,7 +72,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: investigator-acceptance
-          path: artifacts/investigator
+          path: |
+            artifacts/investigator/**
+            !artifacts/investigator/**/acceptance-infrastructure/**
           if-no-files-found: error
 
       - name: Save actual Grafana screenshots and acceptance evidence

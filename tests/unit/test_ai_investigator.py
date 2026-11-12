@@ -392,3 +392,119 @@ def test_production_investigator_has_no_direct_control_imports():
             or name == "packages.protocols.modbus"
             for name in imports
         ), path.name
+
+
+def test_cross_protocol_disagreement_keeps_both_values_and_receipt_times():
+    run_id = str(uuid4())
+
+    class TwoSources:
+        async def observations(self, window, name, source, limit, mode):
+            ua = source == SourceProtocol.OPC_UA
+            seconds_ago = 1 if ua else 3
+            return [
+                Observation(
+                    event_id=("a" if ua else "b") * 64,
+                    canonical_name=name,
+                    value=16.0 if ua else 14.0,
+                    engineering_unit="kg/s",
+                    classification="measurement",
+                    data_type="Double",
+                    quality=EdgeQuality.GOOD,
+                    source_protocol=source,
+                    source_endpoint="test",
+                    source_run_id=run_id,
+                    source_generation=1,
+                    source_timestamp=None,
+                    observed_timestamp=NOW - timedelta(seconds=seconds_ago),
+                    ingested_at=NOW,
+                    mqtt_marked_published_at=None,
+                    source_clock="not_provided",
+                    simulation_time_s=None,
+                    age_at_window_end_s=seconds_ago,
+                    freshness="recently_observed",
+                    value_status="reported",
+                )
+            ], False
+
+    result, evidence = invoke(
+        "query_observations",
+        history_args(sources=["OPC_UA", "MODBUS_TCP"]),
+        observer=tools(TwoSources()),
+    )
+    assert result["cross_protocol"] == [
+        {
+            "tag": "pump.p101.flow",
+            "evidence": ["E1", "E2"],
+            "observed_separation_s": 2,
+            "same_acquisition_run": True,
+            "different_reported_values": True,
+            "synchronized": False,
+        }
+    ]
+    assert [item.data["value"] for item in evidence.values()] == [16.0, 14.0]
+
+
+def test_openai_sdk_sends_and_replays_structured_tool_exchange(tmp_path, monkeypatch):
+    import httpx
+    import openai
+
+    calls = []
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-not-a-real-key-for-testing")
+
+    def handle(request):
+        body = json.loads(request.content)
+        calls.append(body)
+        if len(calls) == 1:
+            output = [
+                {
+                    "type": "function_call",
+                    "id": "fc_test",
+                    "call_id": "call_test",
+                    "name": "list_plant_tags",
+                    "arguments": '{"prefix":"pump.p101.flow"}',
+                    "status": "completed",
+                }
+            ]
+        else:
+            output = [
+                {
+                    "id": "msg_test",
+                    "type": "message",
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "annotations": [],
+                            "text": report(
+                                likely_explanation={"text": "Flow is in kg/s.", "evidence": ["E1"]}
+                            ),
+                        }
+                    ],
+                }
+            ]
+        return httpx.Response(200, json={"status": "completed", "output": output})
+
+    async def run():
+        provider = OpenAIProvider()
+        await provider.close()
+        provider._client = openai.AsyncOpenAI(
+            api_key="test",
+            base_url="https://example.org/v1",
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle)),
+        )
+        try:
+            return await investigate("What units are pump flow?", provider, tools(), tmp_path)
+        finally:
+            await provider.close()
+
+    outcome = asyncio.run(run())
+    assert outcome.report.likely_explanation.evidence == ["E1"]
+    first, second = calls
+    assert first["store"] is False
+    assert first["parallel_tool_calls"] is False
+    assert first["text"]["format"]["strict"] is True
+    exchange = second["input"][-2:]
+    assert [item["type"] for item in exchange] == ["function_call", "function_call_output"]
+    assert exchange[0]["call_id"] == exchange[1]["call_id"]
+    assert json.loads(exchange[1]["output"])["evidence"][0]["data"]["unit"] == "kg/s"

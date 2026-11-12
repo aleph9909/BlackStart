@@ -136,6 +136,7 @@ Operators should treat the amount of model usage as variable with the number of 
 python -m services.ai_investigator demo
 python -m services.ai_investigator evaluate
 python -m services.ai_investigator provider-smoke
+python -m services.ai_investigator provider-smoke --full-stack
 ```
 
 `demo` runs one physical low-flow trip through real OPC UA and Modbus, Phase 5 PostgreSQL and
@@ -148,4 +149,6 @@ key. The scripted model validates the evidence, report, chronology and uncertain
 and does not measure independent LLM reasoning. CI runs the same cases and uploads the
 reviewable reports and audits. The optional smoke command uses real function calling and
 checks that a canonical definition and its engineering unit appear in the cited answer.
-It explicitly reports when `OPENAI_API_KEY` is absent.
+The full-stack smoke uses the same PostgreSQL diagnostic path and checks whether the real
+model cited the observed hard interlock and FAULTED state in its explanation. The smoke
+commands explicitly report when `OPENAI_API_KEY` is absent.
