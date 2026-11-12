@@ -153,7 +153,12 @@ async def validate_panels(grafana: Grafana, *, require_data: bool = False) -> tu
         try:
             values = frame_values(await grafana_query(grafana, target))
             if require_data and not values:
-                raise AssertionError("expected observations in the live acceptance time range")
+                # Scrapes and Grafana range evaluation do not start on the same boundary.
+                # Wait for real rows and surface query errors immediately.
+                async with asyncio.timeout(8):
+                    while not values:
+                        await asyncio.sleep(0.25)
+                        values = frame_values(await grafana_query(grafana, target))
         except Exception as error:
             raise RuntimeError(f"dashboard {uid} panel {panel_id} failed") from error
         sql += "rawSql" in target

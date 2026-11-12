@@ -3,7 +3,7 @@
 ## Current phase
 
 **Phase 6 — Observability and Grafana is implemented.** Phases 0–5 are merged into main.
-Phase 7 fault laboratory is implemented on its review branch, pending full-stack acceptance.
+Phase 7 fault laboratory is implemented on its review branch. Required full-stack acceptance runs in CI.
 Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
@@ -51,8 +51,7 @@ Default Kp=0.3, Ki=0.003, Kd=0, bias=0.6, bounds=[0,1], SP=280.15 K.
 AUTO pump speed is fixed at 0.8; no pressure network or pump PID is invented.
 
 The reusable equipment machine supports OFF, STARTING, RUNNING, STOPPING and FAULTED.
-CH-01 has an implemented trip path; P-101 has no modeled trip source. Pump faults are
-deferred to future equipment/fault work.
+CH-01 has an implemented trip path; P-101 has no modeled trip source. Pump degradation changes hydraulic performance without introducing a pump trip source.
 Pump start/stop timers are 3/5 s; chiller timers are 5/3 s. START starts pump, proves
 running/flow, starts chiller and grants PID/manual authority. STOP immediately removes
 capacity, then completes chiller shutdown before pump rundown. Trips latch the chiller
