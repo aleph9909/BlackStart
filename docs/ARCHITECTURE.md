@@ -224,3 +224,12 @@ The scan evaluates control and executes physics with the same hydraulic configur
 A post-scan canonical temperature projection supplies reporting faults. Real adapters,
 edge, persistence and observability keep their existing roles. The local experiment
 ledger is separate from the canonical tags and historical process records.
+
+## Phase 8 scan capture and isolation
+
+The industrial service composes the synchronous controlled scan with wall pacing
+and transport. The same scan serves Phase 7 and detached Phase 8 branches. Capture
+happens after canonical publication at the owning orchestration boundary. Branches
+restore new request bridges and use the captured clock and dynamic state.
+
+See the [digital twin guide](DIGITAL_TWIN.md).

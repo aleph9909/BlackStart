@@ -193,3 +193,11 @@ The laboratory uses typed fault kinds, category/target contracts, declarative ch
 an immutable lifecycle ledger and a per-run trace. Simulation faults use interval start,
 canonical temperatures retain interval-end source time, and communication events also
 record actual wall time.
+
+## Phase 8 detached state
+
+The versioned checkpoint composes existing physical, controller, configuration and
+operator intent dataclasses. It adds the exact clock, scan count, pending-request
+acceptance times and optional deterministic Phase 7 scheduler state.
+
+See the [digital twin guide](DIGITAL_TWIN.md).

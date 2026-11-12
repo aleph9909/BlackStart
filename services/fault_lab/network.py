@@ -415,7 +415,6 @@ class NetworkLab:
             if self.pipeline is None:
                 observed = [r for r in self.records if matches(r)]
             else:
-                await self._wait_ingress()
                 events = await self.pipeline.repository.history(
                     fault.target,
                     self.started,
@@ -440,19 +439,24 @@ class NetworkLab:
                 "and run identity in the affected scans",
             )
 
-    async def _wait_ingress(self) -> None:
+    async def _await_committed_prefix(self) -> None:
         if self.pipeline is None:
             return
+        # consume() accepts each yielded record synchronously. The single FIFO writer
+        # acknowledges this prefix after commit, while live Modbus polling can continue.
+        accepted = len(self.records)
         async with asyncio.timeout(12):
-            while len(self.pipeline.ingress) or self.pipeline.health.ingress_dropped:
-                if self.pipeline.health.ingress_dropped:
+            while True:
+                health = self.pipeline.health
+                if health.ingress_dropped:
                     raise RuntimeError("telemetry ingress dropped records")
+                if health.stored_events + health.duplicate_events >= accepted:
+                    return
                 await asyncio.sleep(0.02)
 
     async def _dashboard_evidence(self, screenshots: Path | None) -> None:
         assert self.grafana is not None and self.prometheus is not None
         assert self.pipeline is not None
-        await self._wait_ingress()
         trip_history = await self.pipeline.repository.history(
             "interlock.chiller.loss_of_flow",
             self.started,
@@ -529,6 +533,7 @@ class NetworkLab:
                             for fault in scenario.faults:
                                 if fault.category == Category.COMMUNICATION:
                                     tasks.create_task(self._fault(fault))
+                        await self._await_committed_prefix()
                         await self._sensor_history()
                         if any(check.check == Check.DASHBOARDS for check in scenario.checks):
                             await self._dashboard_evidence(screenshots)

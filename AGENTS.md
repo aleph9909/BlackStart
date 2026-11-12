@@ -93,7 +93,7 @@ Permanent engineering instructions for contributors and coding agents working on
 - Keep ingress bounded/drop-counted. PostgreSQL commit is the durability boundary; DB outages beyond memory capacity lose records explicitly.
 - Retry only transient infrastructure failures; schema/auth/data/programming errors must surface.
 - Use real PostgreSQL/Mosquitto acceptance, including restart/outage/rollback, and package versioned SQL migrations.
-- Twin, AI, command UI and hardware functionality remain out of scope.
+- AI, command UI and hardware functionality remain out of scope.
 
 ## Phase 6 observability invariants
 
@@ -118,6 +118,14 @@ Permanent engineering instructions for contributors and coding agents working on
 - Route operator scenarios through validated requests. Separate fault truth from telemetry.
 - Interrupt lab-owned resources only. Record scheduled versus actual network timing.
 - Keep required Phase 7 full-stack evidence and browser rendering in real infrastructure CI.
+
+## Phase 8 checkpoint and fork invariants
+
+- The owner captures at a complete scan boundary and exports explicit frozen state.
+- Restore all branch authority from the detached checkpoint and use the same controlled scan.
+- Keep branch execution free of transport and historian dependencies.
+- Reject unsupported fault context and incompatible checkpoints explicitly.
+- Require exact uninterrupted and cross-process replay before claiming fidelity.
 
 ## Engineering conventions
 
