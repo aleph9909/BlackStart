@@ -1,0 +1,26 @@
+{
+  "id": "mqtt_outage_replay",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "mqtt",
+      "type": "MQTT_OUTAGE",
+      "target": "mqtt",
+      "start": 1,
+      "end": 3
+    }
+  ],
+  "checks": [
+    {
+      "check": "network_recovery",
+      "fault": "mqtt"
+    }
+  ],
+  "infrastructure": "telemetry"
+}

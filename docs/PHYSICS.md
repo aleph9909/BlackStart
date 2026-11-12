@@ -222,3 +222,10 @@ and modes outside this physical package; see CONTROLS.md. These controls generat
 same independent physical inputs and do not alter the equations or numerical limits.
 Differential-pressure control is not implemented. Protocols, telemetry services, twins
 and AI remain later roadmap work.
+
+## Phase 7 effective model parameters
+
+A run may derive the pump shutoff head, loop resistance or chiller rated capacity from
+baseline configuration, and may add external heat load. `ChilledWaterPlant.operating_point`
+provides the same quadratic calculation to the controller and physical step. Clearing
+restores baseline configuration while carrying forward both thermal inventories.

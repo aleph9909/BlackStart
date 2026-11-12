@@ -11,7 +11,7 @@ are required. Temperature high/low alarms are advisory abnormal process observat
 FAULTED, but P-101 has no implemented trip source; pump faults remain future work.
 
 Equipment fault inputs, sensor failures and a configurable communications/physical
-fault laboratory remain future work. Physical boundary tests and deterministic operator
+fault laboratory were outside Phase 2. Physical boundary tests and deterministic operator
 scenarios are not claims that these fault classes have been implemented.
 
 ## Phase 4 communication recovery
@@ -46,13 +46,6 @@ not a fault laboratory or sensor/physical-fault model. There is no indefinite du
 before PostgreSQL commit and no external hosted infrastructure dependency. See
 TELEMETRY_PIPELINE.md for the queue, retry, identity and delivery limits.
 
-## Planned fault classes
-
-The future failure laboratory will distinguish physical faults (pump degradation, stuck valves, fouling, chiller trips, increased load), sensor faults (bias, drift, frozen values, noise, dropout, spikes, calibration error), communications faults (OPC UA disconnects, Modbus timeouts, MQTT outages, delay, duplication, reordering, edge restarts), and operational faults (bad setpoints, manual overrides, conflicting commands, unavailable equipment starts, isolation conditions, uncleared maintenance states).
-
-Every implemented fault should eventually be explicit, timestamped, observable, reversible where appropriate, and represented in tests. This catalog is a design target, not an implemented capability.
-
-
 ## Phase 6 monitoring failures
 
 Real service monitoring distinguishes source loss, database loss and broker loss using
@@ -66,4 +59,12 @@ visible, bounded by existing connection/query timeouts, and do not change plant/
 or durable replay identity. Latency-observer exceptions are isolated and counted while
 normal commit/publication progression continues. Grafana/Prometheus are read-only
 consumers: their loss does not become a control request. Real four-service outage and
-browser/query acceptance is required; this is not a Phase 7 fault-injection framework.
+browser/query acceptance is required. Phase 7 uses the same monitoring stack.
+
+## Phase 7 executable fault taxonomy
+
+The lab can alter simulated hydraulic or cooling capability, external heat load, and
+reported temperature. It can exercise existing request validation and isolate owned
+industrial listeners or a disposable broker. Each experiment records injected, physical
+and observed truth with their actual times. The lab's scope is described in the
+[fault laboratory guide](FAULT_LABORATORY.md).

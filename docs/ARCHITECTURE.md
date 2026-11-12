@@ -216,3 +216,11 @@ The independent demonstration driver supplies scripted operator intent through t
 existing Phase 2/3 path. It is separate from the Grafana/Prometheus/read-only acquisition
 capabilities. Provisioned standard panels and actual query/browser acceptance, plus
 Compose and checksum-pinned native setup, are documented in OBSERVABILITY.md and ADR-0007.
+
+## Phase 7 experiment boundary
+
+The laboratory selects effective plant parameters before the existing industrial scan.
+The scan evaluates control and executes physics with the same hydraulic configuration.
+A post-scan canonical temperature projection supplies reporting faults. Real adapters,
+edge, persistence and observability keep their existing roles. The local experiment
+ledger is separate from the canonical tags and historical process records.

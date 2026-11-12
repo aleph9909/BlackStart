@@ -1,0 +1,28 @@
+{
+  "id": "high_thermal_load",
+  "steps": 650,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "load",
+      "type": "HIGH_THERMAL_LOAD",
+      "target": "external_load",
+      "start": 410,
+      "end": 625,
+      "parameters": {
+        "added_load_w": 350000
+      }
+    }
+  ],
+  "checks": [
+    {
+      "check": "high_load_response",
+      "fault": "load"
+    }
+  ]
+}

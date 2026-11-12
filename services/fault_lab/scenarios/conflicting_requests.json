@@ -1,0 +1,36 @@
+{
+  "id": "conflicting_requests",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "first",
+      "type": "SETPOINT",
+      "target": "control.chws.setpoint",
+      "start": 410,
+      "parameters": {
+        "setpoint_c": 8
+      }
+    },
+    {
+      "id": "second",
+      "type": "SETPOINT",
+      "target": "control.chws.setpoint",
+      "start": 410,
+      "parameters": {
+        "setpoint_c": 9
+      }
+    }
+  ],
+  "checks": [
+    {
+      "check": "simultaneous_order",
+      "fault": "second"
+    }
+  ]
+}

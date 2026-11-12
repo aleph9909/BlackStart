@@ -153,7 +153,12 @@ async def validate_panels(grafana: Grafana, *, require_data: bool = False) -> tu
         try:
             values = frame_values(await grafana_query(grafana, target))
             if require_data and not values:
-                raise AssertionError("expected observations in the live acceptance time range")
+                # Scrapes and Grafana range evaluation do not start on the same boundary.
+                # Wait for real rows and surface query errors immediately.
+                async with asyncio.timeout(8):
+                    while not values:
+                        await asyncio.sleep(0.25)
+                        values = frame_values(await grafana_query(grafana, target))
         except Exception as error:
             raise RuntimeError(f"dashboard {uid} panel {panel_id} failed") from error
         sql += "rawSql" in target
@@ -252,7 +257,9 @@ async def capture(grafana: Grafana, destination: Path) -> int:
                 # Grafana lazily mounts panels outside the scrolling viewport. Visit
                 # each real panel before expanding the viewport for a complete image.
                 for panel in panels:
-                    heading = page.get_by_text(str(panel["title"]), exact=True).first
+                    title = str(panel["title"])
+                    container = page.get_by_role("region", name=title, exact=True)
+                    heading = container.get_by_role("heading", name=title, exact=True)
                     await heading.wait_for(timeout=30_000)
                     await heading.scroll_into_view_if_needed()
                     await page.wait_for_timeout(150)
@@ -262,12 +269,9 @@ async def capture(grafana: Grafana, destination: Path) -> int:
                     # Query success alone cannot prove that a stat renders text:
                     # Grafana's default reducer selects numeric fields only.
                     if panel["type"] == "stat" and "rawSql" in objects(panel["targets"])[0]:
-                        expected = await panel_values(grafana, uid, str(panel["title"]))
+                        expected = await panel_values(grafana, uid, title)
                         if len(expected) != 1 or not isinstance(expected[0], str):
                             continue
-                        container = heading.locator(
-                            "xpath=ancestor::*[contains(@data-testid, 'Panel container')][1]"
-                        )
                         await expect(container.get_by_text(expected[0], exact=True)).to_be_visible()
 
                 bottom = max(

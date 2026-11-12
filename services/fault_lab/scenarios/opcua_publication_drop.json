@@ -1,0 +1,26 @@
+{
+  "id": "opcua_publication_drop",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "ua",
+      "type": "OPCUA_PUBLICATION_DROP",
+      "target": "opcua",
+      "start": 1,
+      "end": 3
+    }
+  ],
+  "checks": [
+    {
+      "check": "network_recovery",
+      "fault": "ua"
+    }
+  ],
+  "infrastructure": "protocols"
+}

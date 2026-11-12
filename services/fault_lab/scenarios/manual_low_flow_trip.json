@@ -1,0 +1,43 @@
+{
+  "id": "manual_low_flow_trip",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "manual",
+      "type": "MANUAL_LOW_FLOW",
+      "target": "pump.p101.manual_request",
+      "start": 410,
+      "parameters": {
+        "speed_pct": 10
+      }
+    },
+    {
+      "id": "stop_reset",
+      "type": "STOP_RESET",
+      "target": "request.reset",
+      "start": 445
+    },
+    {
+      "id": "restart",
+      "type": "START",
+      "target": "request.run",
+      "start": 455
+    }
+  ],
+  "checks": [
+    {
+      "check": "same_scan_trip",
+      "fault": "manual"
+    },
+    {
+      "check": "legitimate_restart",
+      "fault": "stop_reset"
+    }
+  ]
+}

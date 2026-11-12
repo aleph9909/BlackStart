@@ -1,0 +1,48 @@
+{
+  "id": "hydraulic_restriction_trip",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "restriction",
+      "type": "HYDRAULIC_RESTRICTION",
+      "target": "loop",
+      "start": 410,
+      "end": 435,
+      "parameters": {
+        "resistance_factor": 35
+      }
+    },
+    {
+      "id": "stop_reset",
+      "type": "STOP_RESET",
+      "target": "request.reset",
+      "start": 445
+    },
+    {
+      "id": "restart",
+      "type": "START",
+      "target": "request.run",
+      "start": 455
+    }
+  ],
+  "checks": [
+    {
+      "check": "same_scan_trip",
+      "fault": "restriction"
+    },
+    {
+      "check": "latched_after_clear",
+      "fault": "restriction"
+    },
+    {
+      "check": "legitimate_restart",
+      "fault": "stop_reset"
+    }
+  ]
+}

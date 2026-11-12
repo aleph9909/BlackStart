@@ -3,6 +3,7 @@
 ## Current phase
 
 **Phase 6 — Observability and Grafana is implemented.** Phases 0–5 are merged into main.
+Phase 7 fault laboratory is implemented on its review branch. Required full-stack acceptance runs in CI.
 Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
@@ -50,8 +51,7 @@ Default Kp=0.3, Ki=0.003, Kd=0, bias=0.6, bounds=[0,1], SP=280.15 K.
 AUTO pump speed is fixed at 0.8; no pressure network or pump PID is invented.
 
 The reusable equipment machine supports OFF, STARTING, RUNNING, STOPPING and FAULTED.
-CH-01 has an implemented trip path; P-101 has no modeled trip source. Pump faults are
-deferred to future equipment/fault work.
+CH-01 has an implemented trip path; P-101 has no modeled trip source. Pump degradation changes hydraulic performance without introducing a pump trip source.
 Pump start/stop timers are 3/5 s; chiller timers are 5/3 s. START starts pump, proves
 running/flow, starts chiller and grants PID/manual authority. STOP immediately removes
 capacity, then completes chiller shutdown before pump rundown. Trips latch the chiller
@@ -63,7 +63,8 @@ and hard safety gate. Chiller permissives individually expose pump RUNNING, flow
 and no hard trip. Flow proof checks both preceding physical flow and the existing
 algebraic pump model at the selected current command. Flow loss or pump unavailable
 during chiller STARTING/RUNNING/STOPPING trips immediately, including same-scan manual speed loss.
-MANUAL never bypasses hard interlocks. No external hard-fault input or fault framework exists.
+MANUAL never bypasses hard interlocks. The lab can reduce actual modeled circulation and exercise the existing flow trip.
+There is no external hard-trip input.
 
 During orderly STOP, sequencing owns the actual pump speed through chiller shutdown
 and pump rundown, even when the same MANUAL request sets pump speed to zero. Control
@@ -326,8 +327,21 @@ so the managed workspace cannot replace full required-infrastructure CI with moc
 the Phase 2 schedule and unchanged IndustrialSimulation. After the original sequence
 it restarts for continuous inspection. Grafana, metrics and acquisition receive no
 request capability. Prometheus/Grafana histories persist in named Compose volumes;
-there is no new alarm engine, fault laboratory, retention policy, twin or AI.
+there is no new alarm engine, retention policy, twin or AI.
 See OBSERVABILITY.md and ADR-0007 for complete commands and contracts.
+
+## Phase 7 isolated fault laboratory
+
+`python -m services.fault_lab` runs declarative experiments using the existing
+`IndustrialSimulation` scan. A simulation-time schedule selects effective plant parameters
+or submits existing validated requests. Both the physical and proof paths resolve the
+same operating point. Clearing restores parameters and preserves inventories and latches.
+CHWS/CHWR sensor faults alter canonical reporting after control and physics. True
+controller measurements remain model-derived. The lab owns loopback listeners and can
+interrupt them or a disposable broker on wall time, recording actual outage/recovery.
+Real edge, PostgreSQL, MQTT and Phase 6 dashboards support acceptance. Local run artifacts
+retain the privileged fault ledger, physical/control trace, canonical measurement trace
+and actual network observations. See [FAULT_LABORATORY.md](docs/FAULT_LABORATORY.md).
 
 ## Engineering operating principles for agents and PR review
 
@@ -445,8 +459,7 @@ process-local and lost on exit; old replays may pass after eviction. Cross-proto
 observations are retained separately, without reconciliation. Phase 5 adds durable
 store-and-forward only after PostgreSQL commit; finite precommit memory, event-identity
 scope, at-least-once delivery, one publisher/schema and unbounded database retention remain
-limits. There is no authenticated operator audit. Fault laboratory,
-twins, AI, hardware and command UI remain unimplemented.
+limits. There is no authenticated operator audit. Twins, AI, hardware and command UI remain unimplemented.
 
 ### Phase 6 review corrections
 

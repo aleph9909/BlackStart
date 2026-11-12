@@ -294,3 +294,11 @@ tests/integration/  # real localhost industrial protocol acceptance
 
 See [CONTEXT.md](CONTEXT.md) for current truth, [PHYSICS.md](docs/PHYSICS.md) for equations,
 parameters and limitations, and [ARCHITECTURE.md](docs/ARCHITECTURE.md) for boundaries.
+
+
+## Phase 7 fault laboratory
+
+Run `python -m services.fault_lab list` to see the scenario catalog. Try
+`python -m services.fault_lab run --scenario hydraulic_restriction_trip` for the
+same-scan circulation-loss trip and legitimate restart. The [fault laboratory guide](docs/FAULT_LABORATORY.md)
+covers isolated network/pipeline experiments, evidence files and full-stack acceptance.

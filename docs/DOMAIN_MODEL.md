@@ -186,3 +186,10 @@ Query-time state seeds/held settings are labeled presentation, never persisted p
 observations. Signal age is a stored-observation property and cannot alone establish
 source health. Unknown monitoring is NaN; missing/bad process data remains unavailable.
 No existing physical/control type or durable event identity changes in Phase 6.
+
+## Phase 7 experiment types
+
+The laboratory uses typed fault kinds, category/target contracts, declarative checks,
+an immutable lifecycle ledger and a per-run trace. Simulation faults use interval start,
+canonical temperatures retain interval-end source time, and communication events also
+record actual wall time.

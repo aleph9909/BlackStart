@@ -92,14 +92,11 @@ def run_controlled_simulation(
         for change in changes
     )
     for pump in pump_commands:
-        flow = physical_plant.pump.operating_point(pump, physical_plant.config.hydraulic_loop)
+        flow = physical_plant.operating_point(pump)
         if cfg.dt_s > physical_plant.maximum_timestep_s(flow.water_flow_kg_s):
             raise ValueError("dt_s exceeds passive mixing limit")
     controller = PlantController(
-        lambda command: physical_plant.pump.operating_point(
-            command,
-            physical_plant.config.hydraulic_loop,
-        ),
+        physical_plant.operating_point,
         controls,
     )
     state = PlantState(cfg.initial_supply_temperature_k, cfg.initial_return_temperature_k)

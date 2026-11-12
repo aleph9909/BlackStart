@@ -66,11 +66,13 @@ Grafana login, low-cardinality metrics, versioned dashboard sources, checksum-pi
 acceptance and Docker Compose make the environment reproducible. Real datasource queries,
 independent source/sink outages, reader ACL denials and browser screenshots are required
 in CI. Physics, controls, industrial authority and durable event identity are unchanged.
-See OBSERVABILITY.md and ADR-0007. Phase 7 and later remain planned.
+See OBSERVABILITY.md and ADR-0007. Phase 8 and later remain planned.
 
-## Phase 7 — Fault laboratory — PLANNED
+## Phase 7 — Fault laboratory — IN REVIEW
 
-Create systematic physical, sensor, communications, and operational fault injection with scenario tests.
+Implement typed physical, sensor, communications, and operational scenarios using the
+existing authoritative scan and lab-owned services. Full-stack acceptance and evidence
+are required before completion. See [FAULT_LABORATORY.md](docs/FAULT_LABORATORY.md).
 
 ## Phase 8 — Digital twin — PLANNED
 

@@ -9,6 +9,7 @@ import os
 import shutil
 import signal
 import socket
+from contextlib import suppress
 from pathlib import Path
 
 import asyncpg
@@ -110,7 +111,14 @@ class Postgres(Process):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
         )
-        output, _ = await result.communicate()
+        try:
+            output, _ = await result.communicate()
+        except asyncio.CancelledError:
+            if result.returncode is None:
+                with suppress(ProcessLookupError):
+                    result.terminate()
+                await result.wait()
+            raise
         if result.returncode != 0:
             raise RuntimeError(output.decode()[-4000:])
         await self.start()

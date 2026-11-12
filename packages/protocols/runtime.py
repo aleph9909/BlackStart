@@ -1,7 +1,7 @@
 """One immutable telemetry snapshot and atomic external requests, no physical writer."""
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from threading import RLock
 from types import MappingProxyType
@@ -9,6 +9,10 @@ from types import MappingProxyType
 from packages.control.models import ControlMode, PlantControlOutput, PlantControlRequest
 from packages.domain import ChillerCommand, PumpCommand, SimulationSample
 from packages.protocols.tags import TAGS, Access, Quality, Scalar, TagValue, Timing
+
+# Only existing temperature instruments may pass through the reporting boundary.
+TEMPERATURE_MEASUREMENTS = frozenset(("plant.chws.temperature", "plant.chwr.temperature"))
+TemperatureMeasurement = Callable[[str, float, float], float | None]
 
 
 class ProtocolRuntime:
@@ -19,7 +23,8 @@ class ProtocolRuntime:
     Reset is consumed once by take_request. No method can write physics/control state.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, measurement: TemperatureMeasurement | None = None) -> None:
+        self._measurement = measurement
         self._lock = RLock()
         self._request = PlantControlRequest()
         self._time_s = 0.0
@@ -145,6 +150,14 @@ class ProtocolRuntime:
             "alarm.loss_of_flow": c.state.flow_alarm.active,
             "alarm.chiller_tripped": c.state.trip_alarm.active,
         }
+        if self._measurement is not None:
+            for name in sorted(TEMPERATURE_MEASUREMENTS):
+                value = raw[name]
+                assert isinstance(value, float)
+                reported = self._measurement(name, value, physical.start_time_s)
+                if reported is not None and not math.isfinite(reported):
+                    raise ValueError(f"nonfinite temperature measurement: {name}")
+                raw[name] = reported
         with self._lock:
             self._time_s = physical.end_time_s
             self._values = MappingProxyType(

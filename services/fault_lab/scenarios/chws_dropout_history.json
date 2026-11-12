@@ -1,0 +1,30 @@
+{
+  "id": "chws_dropout_history",
+  "steps": 550,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "dropout",
+      "type": "SENSOR_DROPOUT",
+      "target": "plant.chws.temperature",
+      "start": 410,
+      "end": 440
+    }
+  ],
+  "checks": [
+    {
+      "check": "sensor_response",
+      "fault": "dropout"
+    },
+    {
+      "check": "sensor_history",
+      "fault": "dropout"
+    }
+  ],
+  "infrastructure": "telemetry"
+}

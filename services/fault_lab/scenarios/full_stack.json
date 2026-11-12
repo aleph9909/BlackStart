@@ -1,0 +1,94 @@
+{
+  "id": "full_stack",
+  "steps": 850,
+  "faults": [
+    {
+      "id": "start",
+      "type": "START",
+      "target": "request.run",
+      "start": 10
+    },
+    {
+      "id": "restriction",
+      "type": "HYDRAULIC_RESTRICTION",
+      "target": "loop",
+      "start": 410,
+      "end": 435,
+      "parameters": {
+        "resistance_factor": 35
+      }
+    },
+    {
+      "id": "stop_reset",
+      "type": "STOP_RESET",
+      "target": "request.reset",
+      "start": 445
+    },
+    {
+      "id": "restart",
+      "type": "START",
+      "target": "request.run",
+      "start": 455
+    },
+    {
+      "id": "bias",
+      "type": "SENSOR_BIAS",
+      "target": "plant.chws.temperature",
+      "start": 475,
+      "end": 515,
+      "parameters": {
+        "offset_c": -1.5
+      }
+    },
+    {
+      "id": "ua",
+      "type": "OPCUA_DISCONNECT",
+      "target": "opcua",
+      "start": 10,
+      "end": 13,
+      "after": "bias"
+    },
+    {
+      "id": "mqtt",
+      "type": "MQTT_OUTAGE",
+      "target": "mqtt",
+      "start": 17,
+      "end": 20,
+      "after": "ua"
+    }
+  ],
+  "checks": [
+    {
+      "check": "same_scan_trip",
+      "fault": "restriction"
+    },
+    {
+      "check": "latched_after_clear",
+      "fault": "restriction"
+    },
+    {
+      "check": "legitimate_restart",
+      "fault": "stop_reset"
+    },
+    {
+      "check": "sensor_response",
+      "fault": "bias"
+    },
+    {
+      "check": "sensor_history",
+      "fault": "bias"
+    },
+    {
+      "check": "network_recovery",
+      "fault": "ua"
+    },
+    {
+      "check": "network_recovery",
+      "fault": "mqtt"
+    },
+    {
+      "check": "dashboards"
+    }
+  ],
+  "infrastructure": "observability"
+}

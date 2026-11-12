@@ -132,3 +132,10 @@ and actual bad numeric/safety states through Grafana datasource queries. Only th
 independent demonstration driver supplies scripted operator intent using existing
 interfaces. See OBSERVABILITY.md and ADR-0007; no acknowledgment or authenticated
 command-audit functionality is claimed.
+
+## Phase 7 experiment safety authority
+
+The lab can change physical capability through configuration and submit validated
+operator requests. The existing controller still owns every final command. The chiller
+trip latch remains after physical flow recovers. Operator STOP/reset and subsequent START
+remain required. The reporting callback cannot supply permissives or modify commands.

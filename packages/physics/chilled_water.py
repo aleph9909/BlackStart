@@ -2,7 +2,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from packages.domain import EquipmentObservations, PlantInputs, PlantState, StepResult
+from packages.domain import (
+    EquipmentObservations,
+    PlantInputs,
+    PlantState,
+    PumpCommand,
+    PumpObservation,
+    StepResult,
+)
 from packages.domain.models import require_non_negative, require_positive
 from packages.physics.chiller import Chiller, ChillerConfig
 from packages.physics.hydraulic_loop import HydraulicLoopConfig
@@ -37,6 +44,9 @@ class ChilledWaterPlant:
         self.pump = CentrifugalPump(self.config.pump)
         self.chiller = Chiller(self.config.chiller)
 
+    def operating_point(self, command: PumpCommand) -> PumpObservation:
+        return self.pump.operating_point(command, self.config.hydraulic_loop)
+
     def maximum_timestep_s(self, water_flow_kg_s: float) -> float:
         """Non-oscillatory passive mixing limit; no transport restriction at zero flow."""
         require_non_negative("water_flow_kg_s", water_flow_kg_s)
@@ -50,7 +60,7 @@ class ChilledWaterPlant:
     def step(self, state: PlantState, inputs: PlantInputs, dt_s: float) -> StepResult:
         require_positive("dt_s", dt_s)
         cfg = self.config
-        pump = self.pump.operating_point(inputs.pump_command, cfg.hydraulic_loop)
+        pump = self.operating_point(inputs.pump_command)
         maximum_dt_s = self.maximum_timestep_s(pump.water_flow_kg_s)
         if dt_s > maximum_dt_s:
             raise ValueError(f"dt_s exceeds passive mixing limit ({maximum_dt_s:g} s)")
