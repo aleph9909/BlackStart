@@ -112,7 +112,7 @@ existence and allowed evidence types. It does not verify all natural-language en
 A reviewer can use `evidence.jsonl` to inspect each event ID, source, clocks, quality and query,
 each versioned document section, and each simulated branch summary. `manifest.json` records
 model identity, permitted tools, budgets consumed and completion. `tool_calls.jsonl` records
-arguments and outcomes. Successful investigations also save `report.json` and `report.md`.
+arguments and outcomes. Successful investigations also save `report.json` and `report.md`. Simulations also produce a versioned `counterfactuals.json` artifact.
 A failed or interrupted investigation retains the partial audit with an incomplete manifest.
 
 Retrieved text and prior turns are untrusted. Dispatch has fixed names and argument models

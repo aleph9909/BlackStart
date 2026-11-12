@@ -120,6 +120,7 @@ class Forecasts:
         results = run_branches(checkpoint, branches, args.horizon_s)
         return {
             "checkpoint": self.inspect(args),
+            "artifact": "counterfactuals.json",
             "horizon_s": args.horizon_s,
             "time_domain": "simulation_seconds",
             "branches": [

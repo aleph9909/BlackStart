@@ -75,7 +75,38 @@ def _claim(text: str, references: list[str]) -> str:
     return f"{text} [{', '.join(references)}]"
 
 
-def markdown(question: str, report: Report) -> str:
+def _simulation_details(item: Evidence) -> list[str]:
+    checkpoint = item.data.get("checkpoint")
+    branches = item.data.get("branches")
+    if not isinstance(checkpoint, dict) or not isinstance(branches, list):
+        return []
+    lines = [
+        f"  Checkpoint `{checkpoint['checkpoint_id']}` at "
+        f"{checkpoint['simulation_time_s']} simulated seconds.",
+    ]
+    for branch in branches:
+        result = branch["summary"]
+        operation = branch["intervention"]
+        intervention = (
+            f" with `{json.dumps(operation, sort_keys=True, separators=(',', ':'))}`"
+            if operation is not None
+            else ""
+        )
+        trip = result["first_trip_s"]
+        trip_text = (
+            f"entered FAULTED at {trip:g} simulated seconds"
+            if trip is not None
+            else "recorded no new FAULTED transition"
+        )
+        lines.append(
+            f"  - {branch['branch']}{intervention} {trip_text}. "
+            f"Minimum flow {result['minimum_flow_kg_s']:.3f} kg/s. "
+            f"Final CHWS {result['final_chws_k'] - 273.15:.2f} °C."
+        )
+    return lines
+
+
+def markdown(question: str, report: Report, evidence: dict[str, Evidence]) -> str:
     lines = ["# BlackStart investigation", "", question, ""]
     for heading, entries in (
         ("Observed facts", report.observed_facts),
@@ -105,6 +136,7 @@ def markdown(question: str, report: Report) -> str:
             lines.extend(
                 [
                     f"- {_claim(finding.interpretation, [finding.simulated_evidence])}",
+                    *_simulation_details(evidence[finding.simulated_evidence]),
                     f"  Historical evidence [{', '.join(finding.historical_evidence)}]"
                     if finding.historical_evidence
                     else "  Historical comparison unavailable.",
@@ -216,6 +248,20 @@ async def investigate(
         directory / "evidence.jsonl",
         "".join(_redact(item.model_dump_json()) + "\n" for item in evidence.values()),
     )
+    forecasts = [
+        item.model_dump(mode="json") for item in evidence.values() if item.kind == "simulation"
+    ]
+    if forecasts:
+        _write(
+            directory / "counterfactuals.json",
+            _json(
+                {
+                    "schema_version": 1,
+                    "investigation_id": identity,
+                    "results": forecasts,
+                }
+            ),
+        )
     if report is not None:
         _write(
             directory / "report.json",
@@ -225,11 +271,13 @@ async def investigate(
                     "investigation_id": identity,
                     "user_question": question,
                     "analysis_window": context["analysis_window"],
+                    "evidence_file": "evidence.jsonl",
+                    "counterfactual_file": "counterfactuals.json" if forecasts else None,
                     **report.model_dump(mode="json"),
                 }
             ),
         )
-        _write(directory / "report.md", _redact(markdown(question, report)))
+        _write(directory / "report.md", _redact(markdown(question, report, evidence)))
     _write(
         directory / "manifest.json",
         _json(

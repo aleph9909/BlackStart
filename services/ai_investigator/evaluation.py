@@ -169,7 +169,9 @@ def _diagnosis(case: Case, items: list[dict[str, object]]) -> dict[str, object]:
             if case.scenario == "manual_low_flow_trip":
                 rows += [sample(MODE, "MANUAL"), sample(CAPACITY, 0.0)]
             facts = claim(
-                "Low flow, active loss-of-flow interlock and FAULTED were observed.", *rows
+                f"Flow fell to {float(str(flow['value'])):.3f} kg/s. The loss-of-flow "
+                "interlock was active and CH-01 reported FAULTED.",
+                *rows,
             )
             timeline.append(
                 claim(

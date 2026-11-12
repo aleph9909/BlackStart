@@ -11,7 +11,7 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
-from services.ai_investigator.agent import investigate, markdown
+from services.ai_investigator.agent import investigate
 from services.ai_investigator.forecast import Forecasts
 from services.ai_investigator.history import PostgresHistory
 from services.ai_investigator.knowledge import DEFAULT_DOCS
@@ -64,7 +64,7 @@ async def _ask(args: argparse.Namespace) -> int:
                 print(f"Incomplete investigation — {outcome.error}", file=sys.stderr)
                 code = 1
             else:
-                rendered = markdown("", outcome.report)
+                rendered = (outcome.directory / "report.md").read_text()
                 print(rendered)
                 prior = (prior + "\n" + question + "\n" + rendered)[-4000:]
                 if args.show_evidence:

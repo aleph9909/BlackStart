@@ -44,6 +44,12 @@ def test_observable_diagnosis(case, tmp_path):
         }
         assert manifest["forecast_scans"] == 80
         assert len(outcome.report.counterfactual_results) == 1
+        forecasts = json.loads((outcome.directory / "counterfactuals.json").read_text())
+        assert forecasts["results"][0]["data"]["branches"][1]["summary"]["first_trip_s"] == 410
+        rendered = (outcome.directory / "report.md").read_text()
+        assert "Checkpoint" in rendered
+        assert "resistance_factor" in rendered
+        assert "Minimum flow" in rendered
 
 
 def test_real_database_redacts_untrusted_scalar(tmp_path):
