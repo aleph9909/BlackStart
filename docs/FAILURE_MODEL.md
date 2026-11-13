@@ -76,3 +76,10 @@ Equipment latches and timers continue from the checkpoint. Exact capture rejects
 active or pending sensor faults and network-infrastructure experiments.
 
 See the [digital twin guide](DIGITAL_TWIN.md).
+
+## Phase 9 diagnostic failures
+
+The investigator preserves missing or degraded historian observations, stale receipt time,
+and unavailable monitoring. Provider timeouts and invalid reports produce an incomplete
+audit. Counterfactual similarity supports plausibility, and the Phase 7 fault ledger is
+kept outside ordinary investigations. See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).

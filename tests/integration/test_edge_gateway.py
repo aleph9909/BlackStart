@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from asyncua.common.subscription import Subscription
 
 from packages.edge.catalog import READ_ONLY_POINTS
 from packages.edge.gateway import EdgeGateway
@@ -317,5 +318,48 @@ def test_stopped_plant_zero_command_remains_good_double_over_both_protocols():
                 assert type(command.value) is float and command.value == 0.0
             assert all(h.healthy for h in fixture.gateway.health.values())
             assert fixture.runtime.snapshot()["request.run"].value is False
+
+    asyncio.run(check())
+
+
+def test_asyncua_wrapped_subscription_timeout_reconnects(monkeypatch):
+    original = Subscription.create_monitored_items
+    attempts = 0
+
+    async def timeout_once(self, requests):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            try:
+                raise TimeoutError("simulated client request timeout")
+            except TimeoutError as error:
+                raise Exception(
+                    "Unhandled exception while sending request to OPC UA server"
+                ) from error
+        return await original(self, requests)
+
+    monkeypatch.setattr(Subscription, "create_monitored_items", timeout_once)
+
+    async def check():
+        async with lab() as fixture:
+            source = SourceProtocol.OPC_UA
+            lost = await until(
+                fixture.gateway,
+                lambda row: (
+                    row.source_protocol == source and row.quality == EdgeQuality.COMMUNICATION_ERROR
+                ),
+            )
+            restored = await until(
+                fixture.gateway,
+                lambda row: (
+                    row.source_protocol == source
+                    and row.quality == EdgeQuality.GOOD
+                    and row.canonical_name == lost.canonical_name
+                ),
+            )
+            assert attempts == 2
+            assert lost.value is None and lost.source_timestamp is None
+            assert restored.metadata.generation > lost.metadata.generation
+            assert fixture.gateway.health[source].healthy
 
     asyncio.run(check())

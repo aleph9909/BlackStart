@@ -201,3 +201,9 @@ operator intent dataclasses. It adds the exact clock, scan count, pending-reques
 acceptance times and optional deterministic Phase 7 scheduler state.
 
 See the [digital twin guide](DIGITAL_TWIN.md).
+
+## Phase 9 diagnostic evidence
+
+Evidence has a version, local ID, source, time domain, retrieval parameters and limitations.
+Reports cite these IDs as observations, documentation or simulated results. Stored records
+preserve native historian event IDs and distinct clocks. See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).

@@ -309,3 +309,11 @@ Run `python -m services.digital_twin demo` to compare a baseline, higher CHWS
 setpoint and hydraulic restriction from one captured plant state. The demo verifies
 exact replay and saves a checkpoint, aligned traces, comparison chart and report.
 See the [digital twin guide](docs/DIGITAL_TWIN.md) for the CLI and Python API.
+
+## Phase 9 read-only AI investigator
+
+Ask the model about BlackStart history, controls and isolated forecasts with
+`python -m services.ai_investigator ask "Why did CH-01 trip?"`. A disposable full-stack
+scripted demonstration is available with `python -m services.ai_investigator demo`.
+The investigator uses a dedicated historian reader, fixed tool schemas and validated
+evidence references. See [configuration and acceptance](docs/AI_INVESTIGATOR.md).

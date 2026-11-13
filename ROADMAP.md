@@ -66,7 +66,7 @@ Grafana login, low-cardinality metrics, versioned dashboard sources, checksum-pi
 acceptance and Docker Compose make the environment reproducible. Real datasource queries,
 independent source/sink outages, reader ACL denials and browser screenshots are required
 in CI. Physics, controls, industrial authority and durable event identity are unchanged.
-See OBSERVABILITY.md and ADR-0007. Phase 9 and later remain planned.
+See OBSERVABILITY.md and ADR-0007.
 
 ## Phase 7 — Fault laboratory — COMPLETED
 
@@ -74,15 +74,16 @@ Merged in PR #8. Typed fault scenarios use the authoritative scan, effective mod
 conditions, measured-value projection and owned network services. Required CI verifies
 physics/control, real infrastructure and browser evidence. See [FAULT_LABORATORY.md](docs/FAULT_LABORATORY.md).
 
-## Phase 8 — Digital twin — IN REVIEW
+## Phase 8 — Digital twin — COMPLETED
 
-Capture authoritative state, serialize and restore it across processes, and compare
+Merged in PR #9. Captures authoritative state, restores it across processes, and compares
 bounded counterfactual futures with independent control and fault state.
 See [DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md).
 
-## Phase 9 — AI investigator — PLANNED
+## Phase 9 — AI investigator — IN REVIEW
 
-Give an LLM read-only diagnostic tools for telemetry, history, topology, control logic, alarms, and counterfactual simulation. No physical actuation.
+Read-only investigation with typed evidence, historian and monitoring access, engineering
+knowledge, and detached forecasts. See [AI_INVESTIGATOR.md](docs/AI_INVESTIGATOR.md).
 
 ## Phase 10 — Constrained AI operations — PLANNED
 

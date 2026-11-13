@@ -172,3 +172,12 @@ pytest
 ```
 
 If implementation changes behavior, add or update tests before declaring the change complete.
+
+## Phase 9 investigator invariants
+
+- Keep tool dispatch fixed and separate from every live command interface.
+- Preserve source time, observed UTC, quality and run identity. Unavailable history or
+  metrics never establish a physical state.
+- Use a dedicated view-only historian role. Keep the Phase 7 answer key out of diagnosis.
+- Require operator-approved detached checkpoints and validate observed versus simulated citations.
+- Keep credential-gated model acceptance distinct from required scripted CI.

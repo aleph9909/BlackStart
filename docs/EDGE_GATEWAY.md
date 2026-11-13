@@ -159,6 +159,10 @@ it does not emit healthy zeros or repeat cached process values as current truth.
 
 ## Health and recovery
 
+An asyncua request that wraps an OS-level failure while its socket still appears open
+is treated as a communication failure. The source emits failure records and restores
+acquisition through the existing fresh-session retry path.
+
 Each source has an independent immutable `SourceHealth` snapshot: protocol, endpoint,
 CONNECTED/DISCONNECTED/RECONNECTING, last successful receive, last error, consecutive
 failures, successful reconnect count and session generation. `gateway.health` returns

@@ -70,8 +70,8 @@ whole-plant validity rule or protection action.
 ## Scope
 
 The original direct-physics experiments require no networking. Phase 3 industrial
-networking and Phase 4 edge acquisition are composed separately below; databases, fault
-frameworks, twins and AI remain future work in `ROADMAP.md`.
+networking, edge acquisition, persistence, experiments, the twin and the investigator
+are composed separately below.
 The Phase 1 scheduled input experiment introduces no equipment state machine; the separate
 Phase 2 controlled runner does.
 
@@ -233,3 +233,11 @@ happens after canonical publication at the owning orchestration boundary. Branch
 restore new request bridges and use the captured clock and dynamic state.
 
 See the [digital twin guide](DIGITAL_TWIN.md).
+
+## Phase 9 investigation boundary
+
+The terminal investigator owns a bounded model session, tool dispatcher and report audit.
+It reads canonical definitions, a dedicated historian view, fixed engineering documents
+and Phase 6 metrics. Its simulation calls enter the detached Phase 8 fork API. No live
+protocol clients or request interfaces are in the investigator tool surface.
+See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).

@@ -2,7 +2,7 @@
 
 import asyncio
 import shutil
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -112,16 +112,21 @@ class NetworkLab:
         await self.pipeline.start()
         await self.pipeline.repository.initialize()
 
-    async def _start_dashboards(self, root: Path, stack: AsyncExitStack) -> None:
-        assert self.postgres is not None and self.pipeline is not None
-        password = "read-only-" + root.name
-        await provision_reader(self.postgres.dsn, password, isolated=True)
+    async def _start_monitoring(self, root: Path, stack: AsyncExitStack) -> None:
+        assert self.pipeline is not None
         metrics = ServiceMetrics(self.pipeline, self.gateway, port=0, sample_interval_s=1.0)
         stack.push_async_callback(metrics.stop)
         await metrics.start()
         self.prometheus = Prometheus(root / "prometheus", metrics.port)
         stack.push_async_callback(self.prometheus.stop)
         await self.prometheus.start()
+
+    async def _start_dashboards(self, root: Path, stack: AsyncExitStack) -> None:
+        assert self.postgres is not None
+        password = "read-only-" + root.name
+        await provision_reader(self.postgres.dsn, password, isolated=True)
+        await self._start_monitoring(root, stack)
+        assert self.prometheus is not None
         self.grafana = Grafana(
             root / "grafana",
             postgres_port=self.postgres.port,
@@ -485,7 +490,13 @@ class NetworkLab:
             f"{count} browser screenshots",
         )
 
-    async def run(self, screenshots: Path | None = None) -> None:
+    async def run(
+        self,
+        screenshots: Path | None = None,
+        *,
+        monitoring: bool = False,
+        inspect: Callable[["NetworkLab"], Awaitable[None]] | None = None,
+    ) -> None:
         scenario = self.experiment.scenario
         # Replay the deterministic pre-fault warmup before opening wall-clock schedules.
         first = min(
@@ -520,6 +531,8 @@ class NetworkLab:
                     await self._start_sinks(root, stack)
                 if scenario.infrastructure == "observability":
                     await self._start_dashboards(root, stack)
+                elif monitoring:
+                    await self._start_monitoring(root, stack)
                 await stack.enter_async_context(self.gateway)
                 self.experiment.source_run_id = self.gateway.source_run_id
                 async with asyncio.TaskGroup() as acquisition:
@@ -535,6 +548,8 @@ class NetworkLab:
                                     tasks.create_task(self._fault(fault))
                         await self._await_committed_prefix()
                         await self._sensor_history()
+                        if inspect is not None:
+                            await inspect(self)
                         if any(check.check == Check.DASHBOARDS for check in scenario.checks):
                             await self._dashboard_evidence(screenshots)
                         elif screenshots is not None and self.grafana is not None:

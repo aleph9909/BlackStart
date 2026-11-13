@@ -1,8 +1,8 @@
 """Read-only real UA subscriptions, fresh sessions and bounded reconnect attempts."""
 
 import asyncio
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -26,6 +26,21 @@ from packages.edge.models import (
 )
 from packages.edge.normalize import from_opcua, record
 from packages.protocols.identity import DEFAULT_ENDPOINT, NAMESPACE_URI
+
+
+@contextmanager
+def _translate_request_failure() -> Iterator[None]:
+    """asyncua 2.0.1 can wrap socket failures while the connection still looks open."""
+    try:
+        yield
+    except Exception as error:
+        if (
+            type(error) is Exception
+            and str(error) == "Unhandled exception while sending request to OPC UA server"
+            and isinstance(error.__cause__, OSError)
+        ):
+            raise ConnectionError("OPC UA request failed") from error
+        raise
 
 
 @dataclass(frozen=True)
@@ -146,8 +161,9 @@ class OpcUaSource:
 
                 client.connection_lost_callback = disconnected
                 try:
-                    await client.connect()
-                    subscription = await self._monitor(client, handler)
+                    with _translate_request_failure():
+                        await client.connect()
+                        subscription = await self._monitor(client, handler)
                     self.health.connected()
                     failures = 0
                     # Library transport/watchdog and subscription status signal loss.
@@ -162,10 +178,10 @@ class OpcUaSource:
                 finally:
                     handler.active = False
                     if subscription is not None:
-                        with suppress(OSError, TimeoutError, UaError):
+                        with suppress(OSError, TimeoutError, UaError), _translate_request_failure():
                             async with asyncio.timeout(self.config.timeout_s):
                                 await subscription.delete()
-                    with suppress(OSError, TimeoutError, UaError):
+                    with suppress(OSError, TimeoutError, UaError), _translate_request_failure():
                         async with asyncio.timeout(self.config.timeout_s):
                             await client.disconnect()
                     # Also close after a cleanup timeout, without waiting on the dead server.

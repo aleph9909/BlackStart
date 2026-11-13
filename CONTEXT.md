@@ -2,9 +2,9 @@
 
 ## Current phase
 
-**Phases 0–7 are merged into main.** Phase 7 PR #8 merged at
-`a522a2d94ad75ace60d836f32f4f3afdda09ea32`. Phase 8 implements checkpointing and
-isolated comparison on its review branch.
+**Phases 0–8 are merged into main.** Phase 8 PR #9 merged at
+`f1908a68cbcd1644f851edb24230be5d15337ef6`. Phase 9 adds read-only investigation on
+its review branch. Phase 10 remains planned.
 Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
@@ -196,7 +196,9 @@ The edge quality enum supports GOOD, UNCERTAIN, BAD, UNAVAILABLE, COMMUNICATION_
 and DEVICE_ERROR; raw protocol statuses remain available.
 
 Sources independently expose immutable health and retry 1/2/4/5 s capped by default.
-UA recovery recreates its client, namespace lookup, session and all monitored items;
+UA recovery recreates its client, namespace lookup, session and all monitored items.
+The asyncua request wrapper is translated only when its cause is an OS-level failure,
+so wrapped timeouts retain this retry path. Other exceptions surface.
 Modbus recreates its client and resumes contiguous batches. Transport failures do not
 stop the other source. Standard UA StatusValue notifications are observations, not
 scan-perfect delivery. Default publishing/sampling is 250 ms, item queue 16/discard-oldest;
@@ -355,6 +357,17 @@ canonical publication. A Phase 7 owner adds active and pending deterministic fau
 writes aligned counterfactual results and reports independently of live history.
 See [DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md).
 
+## Phase 9 read-only investigator
+
+`services.ai_investigator` uses the OpenAI Responses API or a deterministic scripted provider
+through the same allowlisted tool loop. The historian connection has SELECT on a narrow view
+that projects Phase 5 typed observations and run/publication provenance. The CLI fixes an
+observed UTC window and optional run UUID. Tools expose canonical definitions, bounded history,
+engineering documents, Phase 6 monitoring and operator-approved Phase 8 detached experiments.
+A structured report must cite retrieved application-issued evidence IDs of the correct kind.
+The investigator has no live industrial transport, request authority or privileged fault ledger.
+See [AI_INVESTIGATOR.md](docs/AI_INVESTIGATOR.md).
+
 ## Engineering operating principles for agents and PR review
 
 These principles are adapted from Lauren Tan's pstack/poteto-mode and tailored to
@@ -471,7 +484,7 @@ process-local and lost on exit; old replays may pass after eviction. Cross-proto
 observations are retained separately, without reconciliation. Phase 5 adds durable
 store-and-forward only after PostgreSQL commit; finite precommit memory, event-identity
 scope, at-least-once delivery, one publisher/schema and unbounded database retention remain
-limits. There is no authenticated operator audit. AI, hardware and command UI remain unimplemented.
+limits. There is no authenticated operator audit. Hardware and command UI remain unimplemented.
 
 ### Phase 6 review corrections
 

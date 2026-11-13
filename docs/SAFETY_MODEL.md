@@ -147,3 +147,10 @@ Shared hydraulic proof, same-scan trips, latches and reset/start sequencing rema
 authoritative. The forecast API consumes a detached checkpoint and declarative inputs.
 
 See the [digital twin guide](DIGITAL_TWIN.md).
+
+## Phase 9 diagnostic authority
+
+The investigator has fixed read-only tools and no live equipment command path. Model and
+retrieved text can only produce reports, issue approved queries or request an isolated
+Phase 8 branch. Phase 2 remains the authority for final commands and hard interlocks.
+See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).

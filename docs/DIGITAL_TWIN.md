@@ -123,3 +123,10 @@ restricted branch. CI archives the demo alongside Phase 6 and Phase 7 evidence.
 All artifacts are labeled as simulated counterfactuals and stay outside live telemetry
 history. BlackStart models an illustrative chilled-water loop. Site-specific calibration,
 electrical power, COP, operating cost and real-world forecasts are outside the model.
+
+## Phase 9 investigator handoff
+
+An operator provides detached checkpoint files. The investigator validates them and
+exposes only approved UUIDs, bounded comparisons and result summaries. The model cannot
+request live capture. Fault-ledger checkpoints with active or pending definitions are
+excluded from this interface. See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).
