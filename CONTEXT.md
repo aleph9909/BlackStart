@@ -2,9 +2,9 @@
 
 ## Current phase
 
-**Phases 0–8 are merged into main.** Phase 8 PR #9 merged at
-`f1908a68cbcd1644f851edb24230be5d15337ef6`. Phase 9 adds read-only investigation on
-its review branch. Phase 10 remains planned.
+**Phases 0–9 are merged into main.** Phase 9 PR #10 merged at
+`5929ff23525fef5bf4204394795bd981ce531520`. Phase 10 adds constrained local
+simulation operations on its review branch.
 Future capabilities belong in ROADMAP.md.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
@@ -154,7 +154,7 @@ Both protocols consume one canonical truth and never import physics or each othe
 Writes only enter `PlantControlRequest`; `PlantController.step` retains sole final
 command authority, mode ownership, sequencing, hard flow/pump/trip checks, trip latch
 and shutdown retention. Reset is a one-scan pulse and still requires STOP plus later START.
-Network success means accepted intent, not completed action. No AI/browser write path exists.
+Network success means accepted intent, not completed action. Phase 10 submissions use this request bridge through the locally authenticated owner.
 
 Source time stays simulated: controls/algebraic observations at interval start, resulting
 inventory temperatures at interval end, request fields at the last completed boundary at
@@ -367,6 +367,17 @@ engineering documents, Phase 6 monitoring and operator-approved Phase 8 detached
 A structured report must cite retrieved application-issued evidence IDs of the correct kind.
 The investigator has no live industrial transport, request authority or privileged fault ledger.
 See [AI_INVESTIGATOR.md](docs/AI_INVESTIGATOR.md).
+
+## Phase 10 constrained operations
+
+A recommendation session uses validated Phase 9 evidence and a typed export. The local
+Linux simulation owner reads coherent completed scans and uses deterministic, versioned
+policy with a proposal-only default. The owner UID supplies exact START/STOP approvals
+over a Unix socket and explicitly enables bounded setpoint authority. A separate SQLite
+ledger reserves one execution attempt before the revision-checked Phase 3 request. The
+owner observes controller application and the subsequent model response. Restart converts
+uncertain outcomes to UNKNOWN and requires reconciliation before new execution.
+See [CONSTRAINED_AI_OPERATIONS.md](docs/CONSTRAINED_AI_OPERATIONS.md).
 
 ## Engineering operating principles for agents and PR review
 

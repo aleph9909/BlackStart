@@ -83,3 +83,11 @@ The investigator preserves missing or degraded historian observations, stale rec
 and unavailable monitoring. Provider timeouts and invalid reports produce an incomplete
 audit. Counterfactual similarity supports plausibility, and the Phase 7 fault ledger is
 kept outside ordinary investigations. See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).
+
+## Phase 10 command uncertainty
+
+Missing or stale authoritative state fails preflight. Request supersession, missing
+scans, verification timeout or acknowledgement ambiguity can leave an attempt
+UNKNOWN. Restart preserves its history without replay and requires reconciliation
+before new commands. The operator's disposition is recorded independently of the
+original outcome. See [Phase 10](CONSTRAINED_AI_OPERATIONS.md).

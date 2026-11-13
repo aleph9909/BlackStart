@@ -241,3 +241,11 @@ It reads canonical definitions, a dedicated historian view, fixed engineering do
 and Phase 6 metrics. Its simulation calls enter the detached Phase 8 fork API. No live
 protocol clients or request interfaces are in the investigator tool surface.
 See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).
+
+## Phase 10 operations owner
+
+A proposal-only model session consumes validated Phase 9 artifacts. A locally
+authenticated simulator owner evaluates policy, reserves the command in a separate
+SQLite audit and submits via the same Phase 3 request bridge. Phase 2 remains final
+physical command authority. The service publishes read-only industrial observations.
+See [ADR-0011](DECISIONS/ADR-0011-policy-governed-ai-operations.md).

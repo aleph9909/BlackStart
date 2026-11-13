@@ -237,3 +237,10 @@ Faulted pump or loop performance reaches current-scan proof before the controlle
 its command. Previous measured/model flow proof remains in effect. Reporting faults
 are applied after control and physics. Operator scenarios use the same pending-request
 validation and one-scan reset consumption as other industrial requests.
+
+## Phase 10 supervisory intake
+
+The local operations owner submits a bounded setpoint or an explicitly approved
+RUN request. The next controlled scan independently resolves sequencing, PID
+authority and interlocks. Command verification uses the resulting control and
+physical samples. See [Phase 10](CONSTRAINED_AI_OPERATIONS.md).

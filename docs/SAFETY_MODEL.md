@@ -154,3 +154,10 @@ The investigator has fixed read-only tools and no live equipment command path. M
 retrieved text can only produce reports, issue approved queries or request an isolated
 Phase 8 branch. Phase 2 remains the authority for final commands and hard interlocks.
 See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).
+
+## Phase 10 supervisory policy
+
+Deterministic preflight gates Phase 3 requests. The original controller still proves
+flow across the previous interval and the resolved current command, removes cooling
+on loss of circulation and latches CH-01 FAULTED. Gateway disable revokes submission
+authority. It issues no physical command. See [Phase 10](CONSTRAINED_AI_OPERATIONS.md).

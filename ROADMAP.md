@@ -80,14 +80,16 @@ Merged in PR #9. Captures authoritative state, restores it across processes, and
 bounded counterfactual futures with independent control and fault state.
 See [DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md).
 
-## Phase 9 — AI investigator — IN REVIEW
+## Phase 9 — AI investigator — COMPLETED
 
-Read-only investigation with typed evidence, historian and monitoring access, engineering
+Merged in PR #10. Read-only investigation with typed evidence, historian and monitoring access, engineering
 knowledge, and detached forecasts. See [AI_INVESTIGATOR.md](docs/AI_INVESTIGATOR.md).
 
-## Phase 10 — Constrained AI operations — PLANNED
+## Phase 10 — Constrained AI operations — IN REVIEW
 
-Add deterministic policy-controlled bounded actuation plus explicit human approval for higher-risk actions.
+Local simulation operations with typed proposals, bounded setpoint authorization, exact
+START/STOP approvals, synchronous Phase 3 submission and durable observation. See
+[CONSTRAINED_AI_OPERATIONS.md](docs/CONSTRAINED_AI_OPERATIONS.md).
 
 ## Phase 11 — Hardware — PLANNED
 

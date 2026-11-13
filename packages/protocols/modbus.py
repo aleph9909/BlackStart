@@ -26,8 +26,9 @@ class PumpContext(ModbusServerContext):
     Restricted to FC 2/3/4/6/16; coils, mask and combined read/write are rejected.
     """
 
-    def __init__(self, runtime: ProtocolRuntime) -> None:
+    def __init__(self, runtime: ProtocolRuntime, *, allow_requests: bool = True) -> None:
         self.runtime = runtime
+        self.allow_requests = allow_requests
         self.simdevices: list[SimDevice] = []
 
     def device_ids(self) -> list[int]:
@@ -80,7 +81,7 @@ class PumpContext(ModbusServerContext):
         values: list[int] | list[bool],
     ) -> ExcCodes | None:
         self._device(device_id)
-        if func_code in (6, 16):
+        if self.allow_requests and func_code in (6, 16):
             if address != MANUAL_SPEED_ADDRESS or len(values) != 1:
                 return ExcCodes.ILLEGAL_ADDRESS
             raw = values[0]
@@ -97,8 +98,11 @@ class ModbusServer:
         runtime: ProtocolRuntime,
         host: str = "127.0.0.1",
         port: int = 1502,
+        *,
+        allow_requests: bool = True,
     ) -> None:
         self.runtime = runtime
+        self.allow_requests = allow_requests
         self.host, self.port = host, port
         self.server: ModbusTcpServer | None = None
 
@@ -108,7 +112,7 @@ class ModbusServer:
         identity.ProductCode = "P101"
         identity.ProductName = "P-101 simulated VFD / pump controller"
         self.server = ModbusTcpServer(
-            PumpContext(self.runtime),
+            PumpContext(self.runtime, allow_requests=self.allow_requests),
             address=(self.host, self.port),
             identity=identity,
         )

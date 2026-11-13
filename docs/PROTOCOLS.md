@@ -369,3 +369,11 @@ for normalization, source health, reconnects, bounded memory buffering and repla
 Static identity/map definitions live in `identity.py` / `modbus_map.py` and are shared
 with acquisition; wire addresses, types, access and command authority are unchanged.
 MQTT, databases, durable store-and-forward, historian, twins, AI and hardware remain later.
+
+## Phase 10 local decision boundary
+
+The existing Phase 3 runtime assigns a monotonically increasing revision to every
+accepted request batch. The Phase 10 owner uses an expected revision to prevent
+overwriting newer operator intent. Phase 10 serves the same OPC UA and Modbus
+presentations with remote request writes disabled. Phase 3 demonstrations retain
+their existing access defaults. See [Phase 10](CONSTRAINED_AI_OPERATIONS.md).

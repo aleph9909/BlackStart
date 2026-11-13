@@ -207,3 +207,11 @@ See the [digital twin guide](DIGITAL_TWIN.md).
 Evidence has a version, local ID, source, time domain, retrieval parameters and limitations.
 Reports cite these IDs as observations, documentation or simulated results. Stored records
 preserve native historian event IDs and distinct clocks. See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).
+
+## Phase 10 proposal and execution records
+
+The proposal binds a typed recommendation to a registered investigation and plant
+instance. Policy decisions and operator approvals bind the operating context and
+policy version. A durable attempt records Phase 3 acceptance independently of
+Phase 2 application and the physical outcome. These records live in the operations
+ledger. See [Phase 10](CONSTRAINED_AI_OPERATIONS.md).
