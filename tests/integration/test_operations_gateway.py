@@ -4,6 +4,7 @@ import os
 import socket
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
@@ -278,6 +279,55 @@ def test_operator_legacy_writes_are_read_only_and_gateway_uses_authenticated_soc
         pytest.skip("workspace does not permit Unix domain sockets")
 
     async def exercise(root):
+        identity, source = uuid4(), uuid4()
+        investigation = tmp_path / str(identity)
+        investigation.mkdir()
+        stamp = datetime.now(UTC)
+        window = Window(start=stamp - timedelta(seconds=10), end=stamp, source_run_id=source)
+        report = Report(
+            observed_facts=[],
+            event_timeline=[],
+            hypotheses=[],
+            counterfactual_results=[],
+            likely_explanation=None,
+            uncertainty="Fixture",
+            suggested_next_checks=[],
+            limitations=[],
+        )
+        evidence = Evidence(
+            evidence_id="E1",
+            kind="observation",
+            source="operator test",
+            time_domain="observed UTC",
+            retrieval_parameters={},
+            data={"quality": "GOOD", "source_run_id": str(source), "value_status": "reported"},
+        )
+        (investigation / "manifest.json").write_text(
+            encode(
+                {
+                    "schema_version": 1,
+                    "investigation_id": str(identity),
+                    "status": "complete",
+                    "model": "scripted-test",
+                    "evidence_items": 1,
+                }
+            )
+        )
+        (investigation / "report.json").write_text(
+            encode(
+                {
+                    "schema_version": 1,
+                    "investigation_id": str(identity),
+                    "analysis_window": window.model_dump(mode="json"),
+                    **report.model_dump(mode="json"),
+                }
+            )
+        )
+        (investigation / "evidence.jsonl").write_text(evidence.model_dump_json() + "\n")
+        from services.operations.proposals import load_investigation
+
+        validated = load_investigation(investigation, identity)
+        submission = await scripted_proposal(validated, Action.START_PLANT, True)
         ua_port, mb_port = free_port(), free_port()
         while mb_port == ua_port:
             mb_port = free_port()
@@ -307,16 +357,49 @@ def test_operator_legacy_writes_are_read_only_and_gateway_uses_authenticated_soc
                     assert (
                         await client.write_register(MANUAL_SPEED_ADDRESS, 0, device_id=1)
                     ).isError()
-                assert await call(root, {"command": "disable"}) == {"mode": "DISABLED"}
-                after = await call(root, {"command": "status"})
-                assert after["state"]["pending_run"] is False
+                async with asyncio.timeout(10):
+                    while (await call(root, {"command": "status"}))["state"] is None:
+                        await asyncio.sleep(0.02)
+                    await call(root, {"command": "bind-source", "source_run_id": str(source)})
+                    proposal = await call(
+                        root,
+                        {
+                            "command": "register",
+                            "submission": submission.model_dump(mode="json"),
+                        },
+                    )
+                    action = {"action_id": proposal["proposal_id"]}
+                    execute = {"command": "execute", **action}
+                    assert await call(root, execute) == {"status": "AWAITING_APPROVAL"}
+                    assert not (await call(root, {"command": "status"}))["state"]["pending_run"]
+                    assert await call(
+                        root,
+                        {
+                            "command": "approve",
+                            "digest": proposal["proposal_digest"],
+                            **action,
+                        },
+                    ) == {"status": "APPROVED"}
+                    submissions = await asyncio.gather(*(call(root, execute) for _ in range(4)))
+                    assert submissions == [{"status": "SUBMITTED"}] * 4
+                    while (await call(root, {"command": "inspect", **action}))[
+                        "status"
+                    ] == "SUBMITTED":
+                        await asyncio.sleep(0.02)
+                    history = await call(root, {"command": "audit", **action})
+                    events = [event["event"] for event in history]
+                    assert events.count("SUBMITTED") == 1
+                    assert events[-1] == "OBSERVED_APPLIED"
+                    assert await call(root, {"command": "disable"}) == {"mode": "DISABLED"}
+                    after = await call(root, {"command": "status"})
+                    assert after["state"]["pending_run"] is True
         finally:
             server.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await server
 
     with TemporaryDirectory(prefix="blackstart-ops-") as directory:
-        asyncio.run(exercise(tmp_path.__class__(directory)))
+        asyncio.run(exercise(Path(directory)))
 
 
 def test_operator_review_and_proposal_retry_return_the_exact_existing_action(setup, tmp_path):
@@ -334,3 +417,29 @@ def test_operator_review_and_proposal_retry_return_the_exact_existing_action(set
         == fingerprint
     )
     assert ledger.db.execute("SELECT count(*) FROM actions").fetchone()[0] == 1
+
+
+def test_request_written_by_operator_during_reservation_wins(setup, monkeypatch):
+    gateway, ledger, sim, _, _, _, register = setup
+    identity, fingerprint = register()
+    assert gateway.approve(identity, fingerprint) is Status.APPROVED
+    write = sim.runtime.write
+
+    def simultaneous_write(changes, *, expected_revision=None):
+        write({"control.chws.setpoint": 8.0})
+        write(changes, expected_revision=expected_revision)
+
+    monkeypatch.setattr(sim.runtime, "write", simultaneous_write)
+    assert gateway.submit_authorized_action(identity) is Status.NOT_APPLIED
+    assert sim.runtime.snapshot()["request.run"].value is False
+    assert sim.runtime.snapshot()["control.chws.setpoint"].value == 8.0
+    assert ledger.audit(identity)[-1]["details"]["reason"] == "OPERATOR_WRITE"
+
+
+def test_disabling_then_enabling_does_not_reactivate_old_proposals(setup):
+    gateway, _, sim, _, _, _, register = setup
+    identity, _ = register()
+    gateway.set_mode(Mode.DISABLED)
+    gateway.set_mode(Mode.APPROVAL_ONLY)
+    assert gateway.submit_authorized_action(identity) is Status.EXPIRED
+    assert sim.runtime.request_revision() == 0

@@ -131,9 +131,17 @@ class Gateway:
                     row["id"], Status.EXPIRED, {"reason": "POLICY_MODE_CHANGED"}, self.utc()
                 )
             # Unassessed proposals survive enablement. Any evaluated approval is invalidated.
-            self.ledger.db.execute(
-                "UPDATE actions SET epoch = ? WHERE status = ?", (epoch + 1, Status.PROPOSED)
-            )
+            if mode is Mode.DISABLED:
+                for row in self.ledger.db.execute(
+                    "SELECT id FROM actions WHERE status = ?", (Status.PROPOSED,)
+                ).fetchall():
+                    self.ledger.transition(
+                        row["id"], Status.EXPIRED, {"reason": "OPERATIONS_DISABLED"}, self.utc()
+                    )
+            else:
+                self.ledger.db.execute(
+                    "UPDATE actions SET epoch = ? WHERE status = ?", (epoch + 1, Status.PROPOSED)
+                )
 
     def register(self, submission: Submission, investigation: Investigation) -> Proposal:
         run = investigation.validate(submission)
