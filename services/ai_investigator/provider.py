@@ -8,6 +8,7 @@ from typing import Protocol, cast
 
 import openai
 from openai.types.responses import ResponseInputParam, ToolParam
+from pydantic import BaseModel
 
 from services.ai_investigator.models import Report
 
@@ -38,7 +39,12 @@ class Provider(Protocol):
     def model(self) -> str: ...
 
     def session(
-        self, instructions: str, question: str, schemas: list[dict[str, object]]
+        self,
+        instructions: str,
+        question: str,
+        schemas: list[dict[str, object]],
+        *,
+        output_schema: type[BaseModel] = Report,
     ) -> ModelSession: ...
 
 
@@ -58,8 +64,12 @@ class OpenAIProvider:
         instructions: str,
         question: str,
         schemas: list[dict[str, object]],
+        *,
+        output_schema: type[BaseModel] = Report,
     ) -> ModelSession:
-        return _OpenAISession(self._client, self.model, instructions, question, schemas)
+        return _OpenAISession(
+            self._client, self.model, instructions, question, schemas, output_schema
+        )
 
 
 class _OpenAISession:
@@ -70,7 +80,9 @@ class _OpenAISession:
         instructions: str,
         question: str,
         schemas: list[dict[str, object]],
+        output_schema: type[BaseModel],
     ) -> None:
+        self.output_schema = output_schema
         self.client = client
         self.model = model
         self.instructions = instructions
@@ -95,8 +107,12 @@ class _OpenAISession:
                 text={
                     "format": {
                         "type": "json_schema",
-                        "name": "investigation_report",
-                        "schema": Report.model_json_schema(),
+                        "name": (
+                            "investigation_report"
+                            if self.output_schema is Report
+                            else "operation_recommendation"
+                        ),
+                        "schema": self.output_schema.model_json_schema(),
                         "strict": True,
                     }
                 },
@@ -139,6 +155,8 @@ class ScriptedProvider:
         instructions: str,
         question: str,
         schemas: list[dict[str, object]],
+        *,
+        output_schema: type[BaseModel] = Report,
     ) -> ModelSession:
         return _ScriptedSession(self.build())
 

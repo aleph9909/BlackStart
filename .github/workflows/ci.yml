@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      BLACKSTART_REQUIRE_OPERATIONS_SOCKET: "1"
       BLACKSTART_REQUIRE_TELEMETRY_TESTS: "1"
       BLACKSTART_REQUIRE_OBSERVABILITY_TESTS: "1"
       BLACKSTART_POSTGRES_BIN: /usr/lib/postgresql/16/bin
@@ -66,6 +67,17 @@ jobs:
 
       - name: Phase 8 detached digital twin demonstration
         run: python -m services.digital_twin demo --output artifacts/twin
+
+      - name: Phase 10 constrained operations demonstration
+        run: python -m services.operations demo --output artifacts/operations
+
+      - name: Save Phase 10 command audit and acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operations-acceptance
+          path: artifacts/operations
+          if-no-files-found: error
 
       - name: Save Phase 9 investigator acceptance reports
         if: always()

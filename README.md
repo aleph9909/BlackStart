@@ -317,3 +317,11 @@ Ask the model about BlackStart history, controls and isolated forecasts with
 scripted demonstration is available with `python -m services.ai_investigator demo`.
 The investigator uses a dedicated historian reader, fixed tool schemas and validated
 evidence references. See [configuration and acceptance](docs/AI_INVESTIGATOR.md).
+
+## Phase 10 constrained AI operations
+
+Run `python -m services.operations demo` for a local scenario with evidence-backed
+recommendations, policy denials, a bounded setpoint adjustment, approved START/STOP,
+and a hydraulic trip. The simulator owner records Phase 3 acceptance, Phase 2
+application and physical outcomes in a command ledger. See the
+[operator workflow and policy](docs/CONSTRAINED_AI_OPERATIONS.md).

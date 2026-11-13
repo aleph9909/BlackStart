@@ -60,10 +60,18 @@ class RequestAttributes(AttributeService):
     Remote admin is disabled before the endpoint starts.
     """
 
-    def __init__(self, aspace: AddressSpace, runtime: ProtocolRuntime, namespace: int) -> None:
+    def __init__(
+        self,
+        aspace: AddressSpace,
+        runtime: ProtocolRuntime,
+        namespace: int,
+        *,
+        allow_requests: bool,
+    ) -> None:
         super().__init__(aspace)
         self.runtime = runtime
         self.namespace = namespace
+        self.allow_requests = allow_requests
 
     async def write(
         self,
@@ -84,6 +92,7 @@ class RequestAttributes(AttributeService):
                 definition = TAGS[name]
                 if (
                     item.AttributeId == AttributeIds.Value
+                    and self.allow_requests
                     and definition.access == Access.READ_WRITE
                 ):
                     dv = item.Value
@@ -106,9 +115,16 @@ class RequestAttributes(AttributeService):
 
 
 class OpcUaServer:
-    def __init__(self, runtime: ProtocolRuntime, endpoint: str = DEFAULT_ENDPOINT) -> None:
+    def __init__(
+        self,
+        runtime: ProtocolRuntime,
+        endpoint: str = DEFAULT_ENDPOINT,
+        *,
+        allow_requests: bool = True,
+    ) -> None:
         self.runtime = runtime
         self.endpoint = endpoint
+        self.allow_requests = allow_requests
         self.server = Server()
         self.namespace = 0
         self.nodes: dict[str, Node] = {}
@@ -188,7 +204,7 @@ class OpcUaServer:
                 AttributeIds.Description,
                 ua.DataValue(ua.Variant(ua.LocalizedText(definition.description))),
             )
-            if definition.access == Access.READ_WRITE:
+            if self.allow_requests and definition.access == Access.READ_WRITE:
                 await node.set_writable()
             if definition.data_type == DataType.DOUBLE:
                 # EUInformation display carries the exact engineering symbol. UnitId=0
@@ -209,6 +225,7 @@ class OpcUaServer:
             self.server.iserver.aspace,
             self.runtime,
             self.namespace,
+            allow_requests=self.allow_requests,
         )
         await self.server.start()
 

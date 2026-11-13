@@ -154,3 +154,10 @@ checks that a canonical definition and its engineering unit appear in the cited 
 The full-stack smoke uses the same PostgreSQL diagnostic path and checks whether the real
 model cited the observed hard interlock and FAULTED state in its explanation. The smoke
 commands explicitly report when `OPENAI_API_KEY` is absent.
+
+## Recommending an operation
+
+`python -m services.operations recommend` reads a finished Phase 9 investigation and
+produces a typed recommendation with evidence links. It uses a separate zero-tool
+provider session. The authenticated owner receives the export as data and independently
+decides eligibility. See [Phase 10](CONSTRAINED_AI_OPERATIONS.md).

@@ -93,7 +93,7 @@ Permanent engineering instructions for contributors and coding agents working on
 - Keep ingress bounded/drop-counted. PostgreSQL commit is the durability boundary; DB outages beyond memory capacity lose records explicitly.
 - Retry only transient infrastructure failures; schema/auth/data/programming errors must surface.
 - Use real PostgreSQL/Mosquitto acceptance, including restart/outage/rollback, and package versioned SQL migrations.
-- AI, command UI and hardware functionality remain out of scope.
+- Keep operation authorization and audit outside the telemetry pipeline.
 
 ## Phase 6 observability invariants
 
@@ -181,3 +181,14 @@ If implementation changes behavior, add or update tests before declaring the cha
 - Use a dedicated view-only historian role. Keep the Phase 7 answer key out of diagnosis.
 - Require operator-approved detached checkpoints and validate observed versus simulated citations.
 - Keep credential-gated model acceptance distinct from required scripted CI.
+
+## Phase 10 operating authority
+
+- Keep recommendation generation separate from operator authentication, deterministic
+  policy and command submission.
+- The local owner alone submits authorized Phase 3 requests, using coherent completed
+  scans and an expected request revision. Phase 2 retains final command authority.
+- Keep bounded authority opt-in and START/STOP approvals exact and single use. Keep
+  reset, MANUAL and hardware actuation outside the Phase 10 vocabulary.
+- Reserve one durable attempt per proposal and reconcile ambiguous outcomes without
+  replay. Verify controller application separately from physical achievement.

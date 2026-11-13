@@ -41,6 +41,10 @@ class PendingRequestState:
             raise ValueError("pending setpoint is outside the protocol range")
 
 
+class RequestConflict(RuntimeError):
+    """The request changed after a trusted supervisory preflight."""
+
+
 class ProtocolRuntime:
     """Synchronous critical sections never await; both adapters share this bridge.
 
@@ -55,6 +59,7 @@ class ProtocolRuntime:
         *,
         pending: PendingRequestState | None = None,
     ) -> None:
+        self._revision = 0
         self._measurement = measurement
         self._lock = RLock()
         self._request = PlantControlRequest() if pending is None else pending.request
@@ -79,14 +84,20 @@ class ProtocolRuntime:
                 self._request, tuple(sorted(self._request_times.items())), self._time_s
             )
 
+    def request_revision(self) -> int:
+        with self._lock:
+            return self._revision
+
     def take_request(self) -> PlantControlRequest:
         with self._lock:
             request = self._request
             self._request = replace(request, reset=False)
             return request
 
-    def write(self, changes: Mapping[str, object]) -> None:
+    def write(self, changes: Mapping[str, object], *, expected_revision: int | None = None) -> None:
         with self._lock:
+            if expected_revision is not None and expected_revision != self._revision:
+                raise RequestConflict("pending request changed")
             candidate = self._request
             for name, value in changes.items():
                 if name not in TAGS:
@@ -125,6 +136,8 @@ class ProtocolRuntime:
                             )
             self._request = candidate
             self._request_times.update(dict.fromkeys(changes, self._time_s))
+            if changes:
+                self._revision += 1
 
     def snapshot(self) -> Mapping[str, TagValue]:
         with self._lock:
