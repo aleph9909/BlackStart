@@ -2,7 +2,10 @@
 
 import argparse
 import asyncio
+import os
+import signal
 from dataclasses import replace
+from pathlib import Path
 
 from packages.control.models import PlantControlRequest
 from packages.edge.models import positive
@@ -11,6 +14,7 @@ from packages.protocols.opcua import OpcUaServer
 from packages.protocols.runtime import ProtocolRuntime
 from packages.protocols.tags import Scalar
 from services.industrial_protocols.runtime import IndustrialSimulation
+from services.observability.live import ScanExport
 from services.simulator.controlled import (
     ControlChange,
     ControlledSample,
@@ -55,16 +59,21 @@ class DemonstrationPlant:
         ):
             change = self.schedule[next_cursor]
             self.runtime.write(operator_values(change.request))
-            self.simulation.config = replace(
-                self.simulation.config, heat_load_w=change.heat_load_w
-            )
+            self.simulation.config = replace(self.simulation.config, heat_load_w=change.heat_load_w)
             self._cursor = next_cursor
             next_cursor += 1
         return self.simulation.step()
 
 
 async def serve(
-    *, host: str, opcua_port: int, modbus_port: int, pace_s: float, steps: int | None
+    *,
+    host: str,
+    opcua_port: int,
+    modbus_port: int,
+    pace_s: float,
+    steps: int | None,
+    snapshot: Path | None = None,
+    read_only: bool = False,
 ) -> None:
     positive("wall pacing", pace_s)
     if any(not 1 <= port <= 65535 for port in (opcua_port, modbus_port)):
@@ -74,7 +83,12 @@ async def serve(
     runtime = ProtocolRuntime()
     plant = DemonstrationPlant(runtime)
     endpoint = f"opc.tcp://{host}:{opcua_port}/blackstart/"
-    async with OpcUaServer(runtime, endpoint) as ua, ModbusServer(runtime, host, modbus_port):
+    export = ScanExport(snapshot) if snapshot is not None else None
+    next_export = 0.0
+    async with (
+        OpcUaServer(runtime, endpoint, allow_requests=not read_only) as ua,
+        ModbusServer(runtime, host, modbus_port, allow_requests=not read_only),
+    ):
         print(
             "SIMULATED PLANT: scripted start/load step/MANUAL trip/reset/recovery/stop; "
             "restart at simulation 1230 s, then continuous AUTO. "
@@ -83,7 +97,11 @@ async def serve(
         )
         completed = 0
         while steps is None or completed < steps:
-            plant.step()
+            sample = plant.step()
+            now = asyncio.get_running_loop().time()
+            if export is not None and now >= next_export:
+                export.publish(runtime, sample)
+                next_export = now + 0.5
             await ua.publish_snapshot(runtime.snapshot())
             completed += 1
             await asyncio.sleep(pace_s)
@@ -96,12 +114,22 @@ def main() -> None:
     parser.add_argument("--modbus-port", type=int, default=1502)
     parser.add_argument("--pace-s", type=float, default=0.05)
     parser.add_argument("--steps", type=int)
+    parser.add_argument("--read-only", action="store_true")
+    parser.add_argument("--snapshot", type=Path, help="export the latest complete scan")
     args = parser.parse_args()
     try:
-        asyncio.run(serve(**vars(args)))
+
+        async def run() -> None:
+            loop = asyncio.get_running_loop()
+            task = asyncio.create_task(serve(**vars(args)))
+            if os.name == "posix":
+                loop.add_signal_handler(signal.SIGTERM, task.cancel)
+            await task
+
+        asyncio.run(run())
     except ValueError as error:
         parser.error(str(error))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):
         pass
 
 
