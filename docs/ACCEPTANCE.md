@@ -13,7 +13,7 @@ tests and skipped 42 with missing native infrastructure or Unix sockets.
 | Chromium with real services | Live overview, control tags, PostgreSQL history, fault execution/download/FAULTED trace, the twin comparison, AI-disabled state, audit view, Prometheus metrics and the 390 px layout passed. Browser screenshots are in [Operator Interface](OPERATOR_INTERFACE.md). |
 | Local service interruption | Paused the actual owner, observed a stale snapshot through the API and resumed the same simulation identity. PostgreSQL and MQTT continued after recovery. |
 | History ACL and retention | Issued real SQL through the dedicated investigator login and verified denied table creation, history writes and outbox reads with default read-only mode explicitly disabled. Independent review repeated database provisioning, checked bad-quality bucketing and verified preservation of pending outbox items during retention. |
-| Compose | Docker Compose validated the service definition. The managed executor denies Unix socket creation, so it cannot run a local Docker daemon or Grafana's native backend plugins. The Compose acceptance script verifies full startup, private service behavior, Chromium, new owner identity and preservation of history and artifacts across container restart. |
+| Compose | Docker Compose validated the service definition. The managed executor denies Unix socket creation, so it cannot run a local Docker daemon or Grafana's native backend plugins. The [Compose acceptance job](https://github.com/aleph9909/BlackStart/actions/runs/48880472844/job/150320369781) passed startup, Chromium, new owner identity, preservation of history and artifacts across container restart, and historian ACL checks. |
 
 ## Representative native measurement
 

@@ -52,7 +52,9 @@ def verify(url: str, output: Path, executable: Path | None = None) -> None:
         assert report.value.suggested_filename == "report.md"
         page.get_by_text("Equipment and alarm transitions").click()
         expect(page.get_by_role("cell", name="FAULTED", exact=True).first).to_be_visible()
-        page.screenshot(path=output / "fault-laboratory.jpg", quality=84, animations="disabled")
+        page.screenshot(
+            path=output / "fault-laboratory.jpg", quality=84, animations="disabled", full_page=True
+        )
 
         page.get_by_role("link", name="Digital Twin").click()
         page.get_by_label("Intervention", exact=True).select_option("resistance_factor")
@@ -62,7 +64,9 @@ def verify(url: str, output: Path, executable: Path | None = None) -> None:
         ).to_be_visible(timeout=30000)
         page.get_by_label("Trace", exact=True).select_option("flow_kg_s")
         expect(page.get_by_role("img", name="Trend in kg/s, simulation seconds")).to_be_visible()
-        page.screenshot(path=output / "digital-twin.jpg", quality=84, animations="disabled")
+        page.screenshot(
+            path=output / "digital-twin.jpg", quality=84, animations="disabled", full_page=True
+        )
 
         page.get_by_role("link", name="AI Investigator").click()
         expect(page.get_by_role("heading", name="Engineering investigation")).to_be_visible()
