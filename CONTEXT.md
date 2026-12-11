@@ -261,7 +261,8 @@ publish, error/failures, pending backlog and loss/duplicate/progress counters.
 Repository history/latest/alarms/source queries filter observed-time instants and return
 HistoricalEvent wrappers containing the exact restored Phase 4 record. Payload bytes retain
 original timestamp offsets and event identity. Published outbox rows remain retained for
-that restoration/publication provenance; no retention policy is implemented. This is
+that restoration/publication provenance. Phase 11 adds explicit paired retention
+maintenance for the integrated stack. This is
 telemetry history, not authenticated operator-command audit or tamper-evident storage.
 
 The service starts only gateway/pipeline clients against independent infrastructure.

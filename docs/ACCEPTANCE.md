@@ -3,7 +3,9 @@
 The audit started from main `065b39b1814804642c2104611d7f5d8199c88990`.
 Phase 10 PR #11 was merged and there were no open pull requests. The existing
 README and phase references were stale. The initial local baseline passed 635
-tests and skipped 42 with missing native infrastructure or Unix sockets.
+tests and skipped 42 with missing native infrastructure or Unix sockets. With native
+PostgreSQL and Mosquitto available, the final local suite passed 677 tests and skipped
+four cases requiring Grafana or Unix sockets.
 
 | Check | Evidence |
 |---|---|
