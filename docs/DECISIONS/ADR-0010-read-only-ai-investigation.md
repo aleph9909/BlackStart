@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed for Phase 9 review.
+Accepted in Phase 9, merged in PR #10. Phase 11 reuses this boundary in the
+operator workstation.
 
 ## Context
 

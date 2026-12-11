@@ -138,3 +138,10 @@ and START, arbitration, hydraulic restriction, a latched trip and ambiguous rest
 Phase 10 artifacts include the manifest, investigation evidence, policy and approval
 records, scan observations, execution results and the underlying SQLite ledger.
 GitHub Actions runs the operator socket integration and retains the audit artifacts.
+
+## Browser review
+
+Phase 11 can display proposal, mode, policy and verification records from a consistent
+SQLite export. The primary workstation simulation and the Phase 10 owner have separate
+identities. Follow the [export procedure](SECURITY.md#phase-10-export) to publish the
+copy. The local operator CLI continues to handle authorization and execution.

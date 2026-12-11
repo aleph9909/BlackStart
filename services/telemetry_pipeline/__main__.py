@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import os
+import signal
 from contextlib import suppress
 
 from packages.edge.gateway import EdgeGateway
@@ -145,11 +146,19 @@ def main() -> None:
         "--outbox-only", action="store_true", help="publish committed backlog without acquisition"
     )
     args = parser.parse_args()
+
+    async def run() -> None:
+        loop = asyncio.get_running_loop()
+        task = asyncio.create_task(serve(args))
+        if os.name == "posix":
+            loop.add_signal_handler(signal.SIGTERM, task.cancel)
+        await task
+
     try:
-        asyncio.run(serve(args))
+        asyncio.run(run())
     except ValueError as error:
         parser.error(str(error))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):
         pass
 
 

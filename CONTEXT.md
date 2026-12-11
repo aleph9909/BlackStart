@@ -2,10 +2,10 @@
 
 ## Current phase
 
-**Phases 0–9 are merged into main.** Phase 9 PR #10 merged at
-`5929ff23525fef5bf4204394795bd981ce531520`. Phase 10 adds constrained local
-simulation operations on its review branch.
-Future capabilities belong in ROADMAP.md.
+**Phases 0–10 are merged into main.** Phase 10 PR #11 merged at
+`065b39b1814804642c2104611d7f5d8199c88990`. Phase 11 implements the integrated
+operator workstation on its review branch. See [ROADMAP.md](ROADMAP.md) and
+[acceptance](docs/ACCEPTANCE.md) for gates and remaining verification.
 BlackStart is a local deterministic Python 3.12+ chilled-water learning model. Phase 1
 physics and Phase 2 PID/equipment/safety source remain unchanged. Phase 3 adds a canonical
 tag model, real OPC UA and one P-101 Modbus TCP server using asyncua and pymodbus.
@@ -261,7 +261,8 @@ publish, error/failures, pending backlog and loss/duplicate/progress counters.
 Repository history/latest/alarms/source queries filter observed-time instants and return
 HistoricalEvent wrappers containing the exact restored Phase 4 record. Payload bytes retain
 original timestamp offsets and event identity. Published outbox rows remain retained for
-that restoration/publication provenance; no retention policy is implemented. This is
+that restoration/publication provenance. Phase 11 adds explicit paired retention
+maintenance for the integrated stack. This is
 telemetry history, not authenticated operator-command audit or tamper-evident storage.
 
 The service starts only gateway/pipeline clients against independent infrastructure.
@@ -379,6 +380,27 @@ owner observes controller application and the subsequent model response. Restart
 uncertain outcomes to UNKNOWN and requires reconciliation before new execution.
 See [CONSTRAINED_AI_OPERATIONS.md](docs/CONSTRAINED_AI_OPERATIONS.md).
 
+## Phase 11 integrated operator workstation
+
+A React workstation and FastAPI serve one same-origin application. The primary
+owner exports complete scan observations to an atomic latest file, mounted read-only
+by the API. Browser SSE adds age and transport visibility. PostgreSQL remains the
+history authority. Workstation history uses the Phase 9 view with fixed selected tags
+and sampled observed-UTC windows. Existing Grafana and Prometheus remain available.
+
+Browser scenarios execute in isolated Phase 7 runtimes. Approved detached Phase 8
+files supply comparisons and the Phase 9 forecast registry. The optional investigator
+reuses the existing evidence loop and validation. The Operations workspace can read a
+copy of a Phase 10 ledger. The authenticated Unix socket and command authority remain
+with its separate local owner.
+
+Root Compose provisions a private integrated stack and persistent history, pending
+outbox, evidence, Grafana and Prometheus volumes. The PostgreSQL retention script
+removes only previously acknowledged old event/envelope pairs after explicit
+maintenance. A plant restart creates a new simulation run. See
+[Operator Interface](docs/OPERATOR_INTERFACE.md), [Deployment](docs/DEPLOYMENT.md)
+and [Security](docs/SECURITY.md).
+
 ## Engineering operating principles for agents and PR review
 
 These principles are adapted from Lauren Tan's pstack/poteto-mode and tailored to
@@ -494,8 +516,8 @@ allow partial success. Requests are not durably logged. Edge buffer/dedupe are b
 process-local and lost on exit; old replays may pass after eviction. Cross-protocol
 observations are retained separately, without reconciliation. Phase 5 adds durable
 store-and-forward only after PostgreSQL commit; finite precommit memory, event-identity
-scope, at-least-once delivery, one publisher/schema and unbounded database retention remain
-limits. There is no authenticated operator audit. Hardware and command UI remain unimplemented.
+scope, at-least-once delivery, one publisher/schema and opt-in database retention remain limits. Authenticated audit exists for
+the separate Phase 10 owner. Hardware and browser plant control remain future work.
 
 ### Phase 6 review corrections
 

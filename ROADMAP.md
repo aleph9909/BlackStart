@@ -85,16 +85,23 @@ See [DIGITAL_TWIN.md](docs/DIGITAL_TWIN.md).
 Merged in PR #10. Read-only investigation with typed evidence, historian and monitoring access, engineering
 knowledge, and detached forecasts. See [AI_INVESTIGATOR.md](docs/AI_INVESTIGATOR.md).
 
-## Phase 10 — Constrained AI operations — IN REVIEW
+## Phase 10 — Constrained AI operations — COMPLETED
 
-Local simulation operations with typed proposals, bounded setpoint authorization, exact
+Merged in PR #11. Local simulation operations with typed proposals, bounded setpoint authorization, exact
 START/STOP approvals, synchronous Phase 3 submission and durable observation. See
 [CONSTRAINED_AI_OPERATIONS.md](docs/CONSTRAINED_AI_OPERATIONS.md).
 
-## Phase 11 — Hardware — PLANNED
+## Phase 11 — Integrated Operator Interface & Deployment Readiness — IN REVIEW
+
+Private browser workstation over owner observations, historian and service metrics.
+Includes detached lab and twin workflows, optional read-only investigator, Phase 10
+export visualization, and a single-host Compose and EC2 runbook. See
+[operator interface](docs/OPERATOR_INTERFACE.md) and [acceptance status](docs/ACCEPTANCE.md).
+
+## Phase 12 — Hardware — PLANNED
 
 Connect inexpensive physical sensors or edge hardware where doing so improves learning and demonstration value.
 
-## Phase 12 — Portfolio certification — PLANNED
+## Phase 13 — Portfolio certification — PLANNED
 
 Create reproducible demonstrations covering normal operations, failures, recovery, communications partitions, agent diagnosis, safety enforcement, and bounded approved actions.

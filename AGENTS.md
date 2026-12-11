@@ -192,3 +192,14 @@ If implementation changes behavior, add or update tests before declaring the cha
   reset, MANUAL and hardware actuation outside the Phase 10 vocabulary.
 - Reserve one durable attempt per proposal and reconcile ambiguous outcomes without
   replay. Verify controller application separately from physical achievement.
+
+## Phase 11 workstation invariants
+
+- Keep the browser and workstation backend out of the primary plant request path.
+- Source the overview from a completed owner scan. Preserve simulation timing, quality,
+  observation age, publication freshness and transport/service health as separate facts.
+- Give history readers the narrow Phase 9 view and keep database queries bounded.
+- Isolate fault executions and twin forecasts. Keep job, owner and acquisition identities distinct.
+- Read only atomic Phase 10 audit exports. Keep its original ledger and socket out of browser mounts.
+- Default to host loopback and leave industrial, broker and historian ports unpublished.
+- Run the Compose restart/browser tests and retain actual screenshots for interface changes.

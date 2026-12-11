@@ -2,7 +2,8 @@
 
 ## Status
 
-Implemented for Phase 10 engineering review.
+Accepted in Phase 10, merged in PR #11. Phase 11 displays an exported copy of the
+audit ledger while the local owner retains this authorization boundary.
 
 ## Decision
 

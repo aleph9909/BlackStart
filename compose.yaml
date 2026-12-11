@@ -1,0 +1,219 @@
+name: blackstart-operator
+
+x-python: &python
+  image: blackstart-operator:local
+  build:
+    context: .
+    dockerfile: observability/Operator.Dockerfile
+  init: true
+  security_opt: [no-new-privileges:true]
+
+x-running: &running
+  restart: unless-stopped
+  stop_grace_period: 20s
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *running
+    image: postgres:16.15-bookworm
+    environment:
+      POSTGRES_USER: blackstart
+      POSTGRES_DB: blackstart
+      POSTGRES_PASSWORD: ${BLACKSTART_DB_PASSWORD:-blackstart-local-demo}
+    volumes: [postgres:/var/lib/postgresql/data]
+    networks: [storage]
+    mem_limit: 768m
+    cpus: 1.5
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U blackstart -d blackstart"]
+      interval: 2s
+      timeout: 2s
+      retries: 25
+
+  mqtt:
+    <<: *running
+    image: eclipse-mosquitto:2.0.18
+    command: [mosquitto, -c, /mosquitto/config/blackstart.conf]
+    configs:
+      - source: mqtt
+        target: /mosquitto/config/blackstart.conf
+    networks: [broker]
+    mem_limit: 96m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD, mosquitto_pub, -h, 127.0.0.1, -t, blackstart/health, -n, -q, "1"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  bootstrap:
+    <<: [*python, *running]
+    restart: "no"
+    command: [python, -m, services.operator_ui.provision]
+    environment:
+      BLACKSTART_POSTGRES_DSN: &writer postgresql://blackstart:${BLACKSTART_DB_PASSWORD:-blackstart-local-demo}@postgres:5432/blackstart
+      BLACKSTART_GRAFANA_DB_PASSWORD: ${BLACKSTART_GRAFANA_DB_PASSWORD:-grafana-local-read-only}
+      BLACKSTART_INVESTIGATOR_DB_PASSWORD: ${BLACKSTART_INVESTIGATOR_DB_PASSWORD:-investigator-local-view-only}
+      BLACKSTART_STARTER_CHECKPOINT: /var/lib/blackstart/work/starter.json
+    volumes: [work:/var/lib/blackstart/work]
+    networks: [storage]
+    mem_limit: 256m
+    cpus: 1.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  plant:
+    <<: [*python, *running]
+    command: [python, -m, services.observability.plant, --host, 0.0.0.0, --read-only, --pace-s, "${BLACKSTART_PACE_S:-0.10}", --snapshot, /var/lib/blackstart/live/scan.json]
+    volumes: [live:/var/lib/blackstart/live]
+    networks: [industrial]
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD, python, -c, "import os,time; assert time.time()-os.stat('/var/lib/blackstart/live/scan.json').st_mtime<4"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+
+  telemetry:
+    <<: [*python, *running]
+    command: [python, -m, services.telemetry_pipeline, --opcua-endpoint, "opc.tcp://plant:4840/blackstart/", --modbus-host, plant, --mqtt-host, mqtt, --metrics-host, 0.0.0.0, --metrics-port, "9100"]
+    environment:
+      BLACKSTART_POSTGRES_DSN: *writer
+    networks: [industrial, storage, broker, monitor]
+    mem_limit: 384m
+    cpus: 1.0
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:9100/metrics', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      mqtt:
+        condition: service_healthy
+      plant:
+        condition: service_healthy
+
+  prometheus:
+    <<: *running
+    image: prom/prometheus:v3.13.5
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=1GB]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus:/prometheus
+    networks: [monitor]
+    mem_limit: 384m
+    cpus: 0.75
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:9090/-/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      telemetry:
+        condition: service_healthy
+
+  grafana:
+    <<: *running
+    image: grafana/grafana:13.3.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_VIEWERS_CAN_EDIT: "false"
+      GF_USERS_DEFAULT_THEME: dark
+      GF_PATHS_BUNDLED_PLUGINS: /usr/share/grafana/data/plugins-bundled
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/plant-overview.json
+      PGHOSTPORT: postgres:5432
+      PGDATABASE: blackstart
+      PGUSER: blackstart_grafana
+      PGPASSWORD: ${BLACKSTART_GRAFANA_DB_PASSWORD:-grafana-local-read-only}
+      PROMETHEUS_URL: http://prometheus:9090
+      BLACKSTART_DASHBOARD_PATH: /var/lib/grafana/dashboards
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    networks: [storage, monitor, grafana_access]
+    ports: ["127.0.0.1:${BLACKSTART_GRAFANA_PORT:-3000}:3000"]
+    mem_limit: 768m
+    cpus: 1.0
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+      prometheus:
+        condition: service_healthy
+
+  web:
+    <<: [*python, *running]
+    command: [python, -m, uvicorn, services.operator_ui.app:app_from_env, --factory, --host, 0.0.0.0, --port, "8080", --no-proxy-headers, --timeout-graceful-shutdown, "8"]
+    environment:
+      BLACKSTART_LIVE_SNAPSHOT: /var/lib/blackstart/live/scan.json
+      BLACKSTART_UI_DATA: /var/lib/blackstart/work
+      BLACKSTART_APPROVED_CHECKPOINTS: /opt/approved
+      BLACKSTART_OPERATIONS_EXPORT: /opt/audit/operations.sqlite3
+      BLACKSTART_INVESTIGATOR_DSN: postgresql://blackstart_investigator:${BLACKSTART_INVESTIGATOR_DB_PASSWORD:-investigator-local-view-only}@postgres:5432/blackstart
+      BLACKSTART_INVESTIGATOR_PROMETHEUS_URL: http://prometheus:9090
+      BLACKSTART_GRAFANA_PORT: ${BLACKSTART_GRAFANA_PORT:-3000}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      BLACKSTART_INVESTIGATOR_MODEL: ${BLACKSTART_INVESTIGATOR_MODEL:-}
+    volumes:
+      - live:/var/lib/blackstart/live:ro
+      - work:/var/lib/blackstart/work
+      - ./local/checkpoints:/opt/approved:ro
+      - ./local/audit:/opt/audit:ro
+    networks: [storage, monitor, web_access]
+    ports: ["127.0.0.1:${BLACKSTART_UI_PORT:-8080}:8080"]
+    mem_limit: 768m
+    cpus: 1.5
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://localhost:8080/api/ready', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      plant:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
+
+configs:
+  mqtt:
+    content: |
+      listener 1883
+      allow_anonymous true
+      persistence false
+
+networks:
+  industrial:
+    internal: true
+  storage:
+    internal: true
+  broker:
+    internal: true
+  monitor:
+    internal: true
+  web_access:
+  grafana_access:
+
+volumes:
+  postgres:
+  grafana:
+  prometheus:
+  live:
+  work:

@@ -1,10 +1,10 @@
 # BlackStart
 
-BlackStart is intended to become a simulated industrial cooling plant and physical-AI
+BlackStart is a simulated industrial cooling plant and physical-AI
 laboratory combining process simulation, controls, industrial protocols, edge telemetry,
 fault injection, digital twins, and constrained AI operations.
 
-**Current phase: Phase 6 — Observability and Grafana, implemented.**
+**Phases 0–10 are merged. Phase 11 adds the operator workstation and deployment profile and is in review.**
 
 Today it runs a deterministic simplified chilled-water plant with:
 
@@ -28,7 +28,23 @@ Today it runs a deterministic simplified chilled-water plant with:
 This is an understandable engineering learning model, not a design-grade simulator.
 Later functionality remains in [ROADMAP.md](ROADMAP.md).
 
-## Run
+## Run the operator workstation
+
+From the repository root with Docker and Compose v2:
+
+```bash
+docker compose up --build -d
+```
+
+Open [BlackStart](http://127.0.0.1:8080) when the owner is healthy. The
+[operator guide](docs/OPERATOR_INTERFACE.md) has browser screenshots and the
+[deployment runbook](docs/DEPLOYMENT.md) covers configuration, private access,
+backups and the EC2 handoff. Grafana remains available at
+[localhost:3000](http://127.0.0.1:3000). The AI Investigator uses an optional
+server-side credential. The workstation's Operations section reads snapshots
+from the separately authenticated Phase 10 owner.
+
+## Run the simulator CLI
 
 Requires Python 3.12+:
 
@@ -216,7 +232,7 @@ are not modified. See [TELEMETRY_PIPELINE.md](docs/TELEMETRY_PIPELINE.md) and AD
 configuration, migrations, typed schema, outage/replay/identity limits, query API and CI.
 Phase 6 dashboards and metrics consume these existing contracts below.
 
-## Grafana observability environment
+## Standalone Grafana observability environment
 
 With Docker Compose v2 installed:
 
@@ -257,6 +273,8 @@ AGENTS.md
 CONTEXT.md
 ROADMAP.md
 pyproject.toml
+compose.yaml        # complete operator workstation
+web/                # React, TypeScript and Vite operator frontend
 docs/
   ARCHITECTURE.md
   DOMAIN_MODEL.md
@@ -266,14 +284,11 @@ docs/
   PROTOCOLS.md
   EDGE_GATEWAY.md
   TELEMETRY_PIPELINE.md
+  OPERATOR_INTERFACE.md
+  DEPLOYMENT.md
+  SECURITY.md
   SAFETY_MODEL.md
-  DECISIONS/
-    ADR-0001-phase-0-boundaries.md
-    ADR-0002-independent-physical-plant.md
-    ADR-0003-phase-2-control-authority.md
-    ADR-0004-industrial-protocol-boundary.md
-    ADR-0005-edge-acquisition-boundary.md
-    ADR-0006-mqtt-persistence-boundary.md
+  DECISIONS/        # architectural decisions for each phase
 packages/
   domain/           # typed SI inputs, state, observations, transitions, and clock
   physics/          # pump.py, hydraulic_loop.py, chiller.py, chilled_water.py
@@ -286,10 +301,16 @@ services/industrial_protocols/ # live orchestration, CLI and real-client demonst
 services/edge_gateway/ # read-only acquisition CLI and full-stack reconnect demonstration
 services/telemetry_pipeline/ # read-only ingest/publish CLI and disposable real-service acceptance
 services/observability/ # real Grafana/Prometheus acceptance, dashboard builder and demo plant
+services/fault_lab/     # typed isolated fault scenarios and experiment evidence
+services/digital_twin/  # owner checkpoints and detached comparisons
+services/ai_investigator/ # allowlisted read-only diagnostic tools and validated evidence
+services/operations/    # local authenticated supervisory owner, policy and audit
+services/operator_ui/   # private workstation API and job artifacts
 observability/ # Compose, checksummed native installer, provisioned Grafana JSON and Prometheus
 packages/observability/ # service-only metrics, no process-tag or command authority
 tests/unit/
-tests/integration/  # real localhost industrial protocol acceptance
+tests/integration/  # real industrial protocols, services and workstation contracts
+tests/e2e/          # Compose and Chromium workstation acceptance
 ```
 
 See [CONTEXT.md](CONTEXT.md) for current truth, [PHYSICS.md](docs/PHYSICS.md) for equations,
