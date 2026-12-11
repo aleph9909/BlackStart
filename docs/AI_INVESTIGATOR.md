@@ -161,3 +161,10 @@ commands explicitly report when `OPENAI_API_KEY` is absent.
 produces a typed recommendation with evidence links. It uses a separate zero-tool
 provider session. The authenticated owner receives the export as data and independently
 decides eligibility. See [Phase 10](CONSTRAINED_AI_OPERATIONS.md).
+
+## Browser integration
+
+The [operator workstation](OPERATOR_INTERFACE.md#checkpoints-and-investigation)
+uses the same typed investigator, provider selection, read-only historian and evidence
+validation. Set the model and key on the server and use the browser to select the observed
+window. Browser-generated evidence is saved in the workstation artifact volume.

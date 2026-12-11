@@ -96,3 +96,37 @@ jobs:
           name: grafana-observability
           path: artifacts/observability
           if-no-files-found: error
+
+  operator-compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install browser acceptance dependencies
+        run: |
+          python -m pip install -e ".[dev]"
+          python -m playwright install --with-deps chromium
+      - name: Start private Compose workstation
+        run: docker compose up --build --wait --wait-timeout 150
+      - name: Exercise the workstation, restart persistence and reader permissions
+        run: bash tests/e2e/compose_acceptance.sh
+      - name: Collect Compose service evidence
+        if: always()
+        run: |
+          mkdir -p artifacts/operator-browser
+          docker compose ps > artifacts/operator-browser/compose-status.txt
+          docker compose logs --no-color > artifacts/operator-browser/compose.log
+          docker stats --no-stream > artifacts/operator-browser/container-resources.txt
+      - name: Archive browser and deployment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-browser
+          path: artifacts/operator-browser
+          if-no-files-found: error
+      - name: Stop disposable services
+        if: always()
+        run: docker compose down

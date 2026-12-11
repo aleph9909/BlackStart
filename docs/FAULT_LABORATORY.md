@@ -147,3 +147,9 @@ See the [digital twin guide](DIGITAL_TWIN.md).
 Acceptance waits for the finite prefix already accepted by the pipeline to reach its
 PostgreSQL commit boundary. Live polling can continue during the history and dashboard
 queries. The prefix check requires zero ingress drops.
+
+## Browser integration
+
+The [workstation](OPERATOR_INTERFACE.md#fault-scenarios) uses the same scenario
+catalog, controlled scan and isolated protocol runner. Scenarios requiring disposable
+PostgreSQL, MQTT or Grafana are available via the native integration or this CLI.

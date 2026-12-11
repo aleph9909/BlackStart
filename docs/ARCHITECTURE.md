@@ -249,3 +249,24 @@ authenticated simulator owner evaluates policy, reserves the command in a separa
 SQLite audit and submits via the same Phase 3 request bridge. Phase 2 remains final
 physical command authority. The service publishes read-only industrial observations.
 See [ADR-0011](DECISIONS/ADR-0011-policy-governed-ai-operations.md).
+
+## Phase 11 workstation integration
+
+```mermaid
+flowchart TD
+    Owner["Primary simulation owner"] -->|"Completed scans"| API["Workstation API"]
+    Owner -->|"Read-only OPC UA and Modbus"| Edge["Edge and telemetry"]
+    Edge --> History["PostgreSQL"]
+    Edge --> Monitor["Prometheus"]
+    History -->|"View-only role"| API
+    Monitor --> API
+    API --> Browser["Operator browser"]
+    Approved["Approved checkpoints and audit exports"] --> API
+```
+
+The workstation has separate observation, experiment and authority boundaries.
+FastAPI serves the built React bundle and publishes SSE from the read-only
+atomic owner export. PostgreSQL and Prometheus remain independent history and
+monitoring sources. Browser jobs run existing detached Phase 7–9 workflows and
+write private evidence. Operations reads a complete, read-only export from a
+separate Phase 10 owner. See [ADR-0012](DECISIONS/ADR-0012-integrated-workstation.md).

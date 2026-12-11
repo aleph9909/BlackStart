@@ -242,8 +242,9 @@ database ID as tie-breaker. Alarm queries include active and cleared observation
 Results are `HistoricalEvent(database_id, ingested_at, record)`. The record is reconstructed
 from the exact durable envelope, preserving original identity/time offsets/types; typed
 columns drive indexed filtering. Published outbox rows are retained for that reconstruction
-and publication provenance. No retention/pruning policy is implemented; future retention
-must preserve the envelope/history contract before removing published outbox rows.
+and publication provenance. The integrated deployment offers explicit paired retention
+of expired events and their acknowledged envelopes. Pending rows are preserved.
+See [deployment maintenance](DEPLOYMENT.md#storage-retention-and-backup).
 
 The repository appends event history and changes only outbox bookkeeping. It records
 observations and ingest/publication provenance, **not operator-command audit history**.

@@ -240,15 +240,13 @@ root-only workspace cannot run PostgreSQL's non-root cluster, and environments d
 Unix sockets cannot start Grafana's backend datasource plugins. CI is the complete
 required-infrastructure proof in those environments.
 
-## Limits and next phase
+## Scope and integrated deployment
 
-There is no new alarm engine, acknowledgment workflow, authenticated command audit,
-dashboard control, custom React HMI, unsigned visualization plugin, sensor, physical
-model, retention policy, fault-injection framework, twin or AI. Histories retain Phase 5
-identity and at-least-once MQTT semantics. Finite precommit buffers and upstream acquisition
-gaps remain explicit. Monitoring failures can make health unknown; observations do not
-grant command authority. Phase 7 fault laboratory and all later roadmap phases remain
-unimplemented.
+The standalone Phase 6 project retains its four read-only dashboards, metrics and
+original development launch. Histories preserve Phase 5 identity and at-least-once
+MQTT semantics. Finite precommit buffers and upstream acquisition gaps remain explicit.
+Use the [integrated operator deployment](DEPLOYMENT.md) for Phases 7–11 and the
+workstation's Grafana links.
 
 Official references: [Grafana provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/),
 [PostgreSQL datasource and read-only role](https://grafana.com/docs/grafana/latest/datasources/postgres/configure/),

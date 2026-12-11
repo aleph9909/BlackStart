@@ -130,3 +130,9 @@ An operator provides detached checkpoint files. The investigator validates them 
 exposes only approved UUIDs, bounded comparisons and result summaries. The model cannot
 request live capture. Fault-ledger checkpoints with active or pending definitions are
 excluded from this interface. See [AI_INVESTIGATOR.md](AI_INVESTIGATOR.md).
+
+## Browser integration
+
+The [workstation](OPERATOR_INTERFACE.md#checkpoints-and-investigation) uses a file
+registry of approved checkpoints and the same bounded branch executor. Comparisons
+export aligned CSV and JSON and preserve the primary owner's autonomy.
